@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from orb_intraday_bot import __version__
+from orb_intraday_bot.adapters.groww.token import longest_token_cooldown
 from orb_intraday_bot.config.fingerprint import fingerprint
 from orb_intraday_bot.config.settings import Settings, StrategyConfig
 from orb_intraday_bot.core.clock import IST
@@ -42,6 +43,41 @@ _SECRET_PATTERNS = (
     (re.compile(r"(?i)\b(token|secret|password|api[_-]?key)(\s*[=:]\s*)\S+"), r"\1\2<redacted>"),
     (re.compile(r"(?i)\bBearer\s+\S+"), "Bearer <redacted>"),
 )
+
+
+def format_wait_sec(seconds: float) -> str:
+    """Human wait string for a cooldown (e.g. 45s, 2m 51s)."""
+    total = max(0, int(seconds))
+    if total < 60:
+        return f"{total}s"
+    minutes, secs = divmod(total, 60)
+    if minutes < 60:
+        return f"{minutes}m {secs}s" if secs else f"{minutes}m"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m" if minutes else f"{hours}h"
+
+
+def token_cooldown_note(data_dir: Path, now: datetime) -> str:
+    """Line for /shutdown: when /start service is safe after a Groww token rate limit."""
+    remaining, _ = longest_token_cooldown(data_dir, now.timestamp())
+    if remaining <= 0:
+        return (
+            "No Groww token cooldown active. You can send /start service when ready."
+        )
+    until = datetime.fromtimestamp(now.timestamp() + remaining, IST)
+    return (
+        f"Groww token cooldown: {format_wait_sec(remaining)} left "
+        f"(until {until:%H:%M:%S} IST). Wait, then send /start service."
+    )
+
+
+def shutdown_reply(data_dir: Path, now: datetime) -> str:
+    """Telegram text after /shutdown, including any token-cooldown wait."""
+    return (
+        "Stopping the OrbBot service. It stays down until you send /start service "
+        "(OrbBotWatch listens while it is down). Open positions and their broker stops "
+        f"are kept.\n{token_cooldown_note(data_dir, now)}"
+    )
 
 
 def rs(value: float, *, sign: bool = False) -> str:

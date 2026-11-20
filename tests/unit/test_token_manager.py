@@ -71,3 +71,28 @@ def test_rate_limit_cooldown_is_persisted(tmp_path: Path) -> None:
 def test_missing_credentials_rejected(tmp_path: Path) -> None:
     with pytest.raises(ValueError):
         TokenManager("", "", tmp_path / "t.json")
+
+
+def test_cooldown_remaining_at_reads_cache(tmp_path: Path) -> None:
+    from orb_intraday_bot.adapters.groww.token import (
+        cooldown_remaining_at,
+        longest_token_cooldown,
+    )
+
+    path = tmp_path / "groww_token.json"
+    path.write_text('{"cooldown_until": 1000.0}', encoding="utf-8")
+    assert cooldown_remaining_at(path, now=900.0) == 100.0
+    assert cooldown_remaining_at(path, now=1000.0) == 0.0
+    assert longest_token_cooldown(tmp_path, now=900.0) == (100.0, path)
+
+
+def test_longest_token_cooldown_picks_the_longer_cache(tmp_path: Path) -> None:
+    from orb_intraday_bot.adapters.groww.token import longest_token_cooldown
+
+    (tmp_path / "groww_token.json").write_text(
+        '{"cooldown_until": 1100.0}', encoding="utf-8"
+    )
+    trading = tmp_path / "groww_trading_token.json"
+    trading.write_text('{"cooldown_until": 1300.0}', encoding="utf-8")
+    remaining, path = longest_token_cooldown(tmp_path, now=1000.0)
+    assert remaining == 300.0 and path == trading

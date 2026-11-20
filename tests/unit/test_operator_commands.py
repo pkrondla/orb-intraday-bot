@@ -509,9 +509,22 @@ def test_shutdown_leaves_the_service_down(tmp_path: Path) -> None:
     notes = Recorder()
     reply = _send(CommandKind.SHUTDOWN, "", ctx=ctx, state=state, notes=notes)[0]
     assert "stays down" in reply and "/start service" in reply
+    assert "No Groww token cooldown" in reply
     assert state.stop_requested and serve.should_stop(tmp_path, state)
     assert serve.service_off_path(tmp_path).exists()
     assert "stay down" in notes.joined()
+
+
+def test_shutdown_reply_includes_token_cooldown_wait(tmp_path: Path) -> None:
+    ctx, state = _ctx(tmp_path), _state()
+    until = NOW.timestamp() + 125
+    (tmp_path / "groww_token.json").write_text(
+        f'{{"cooldown_until": {until}}}', encoding="utf-8"
+    )
+    reply = _send(CommandKind.SHUTDOWN, "", ctx=ctx, state=state, now=NOW)[0]
+    assert "Groww token cooldown: 2m 5s left" in reply
+    assert "until" in reply and "IST" in reply
+    assert "/start service" in reply
 
 
 def test_start_service_while_running_says_already_up(tmp_path: Path) -> None:

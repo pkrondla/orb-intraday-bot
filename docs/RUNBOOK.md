@@ -42,9 +42,9 @@ Telegram commands (authorized chat only). `/help` lists them.
   use `nssm start OrbBot` on the host. A deploy also starts it. Other Telegram commands need
   OrbBot running. The watchdog stays quiet for an intentional shutdown (no SILENT alerts).
 - **Groww token cooldown** (`TokenCooldownError: … Ns left`): do **not** `/restart`. Send
-  `/shutdown`, wait until the pause ends (default 3 minutes, or until `cooldown_until` in
-  `data/groww_token.json` is past), then `/start service` once. `/restart` during the
-  pause only renews failed starts and Telegram alerts.
+  `/shutdown` — the reply includes how long is left and the IST clock time to wait until —
+  then `/start service` once that time has passed. `/restart` during the pause only renews
+  failed starts and Telegram alerts.
 - `/dryrun` shows DRY_RUN and where it comes from. `/dryrun off` switches to REAL orders and
   `/dryrun on` back to a dry run. No code is asked. It saves the choice in `data/DRY_RUN_OVERRIDE`,
   restarts the bot, and refuses while a position is open (close it first) or when real orders are not

@@ -459,6 +459,7 @@ def _handle_action_command(
     alerts: Alerts,
     state: ServeState,
     reply: Callable[[str], None],
+    now: datetime,
 ) -> bool:
     """/exit, /rearm, /reconcile, /clearhalt, /restart and /shutdown."""
     kind = command.kind
@@ -526,11 +527,7 @@ def _handle_action_command(
         alerts.order_event(
             "ORB bot: shutdown requested by the operator. The service will stay down."
         )
-        reply(
-            "Stopping the OrbBot service. It stays down until you send /start service "
-            "(OrbBotWatch listens while it is down). Open positions and their broker stops "
-            "are kept."
-        )
+        reply(ot.shutdown_reply(ctx.data_dir, now))
         state.stop_requested = True
         if runner is not None:
             runner.request_stop()
@@ -565,7 +562,9 @@ def handle_command(
         log_event(log, "operator_command", command=command.kind.value)
     if _handle_report_command(command, ctx=ctx, state=state, reply=reply, day=day):
         return
-    if _handle_action_command(command, ctx=ctx, alerts=alerts, state=state, reply=reply):
+    if _handle_action_command(
+        command, ctx=ctx, alerts=alerts, state=state, reply=reply, now=now
+    ):
         return
     if command.kind is CommandKind.STATUS:
         from orb_intraday_bot.app.health import status_report

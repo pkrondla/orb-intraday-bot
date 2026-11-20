@@ -110,8 +110,7 @@ class TokenManager:
 
     # -- public --------------------------------------------------------------------------
     def cooldown_remaining(self) -> float:
-        until = float(self._read().get("cooldown_until", 0.0))
-        return max(0.0, until - self._now())
+        return cooldown_remaining_at(self._cache_path, self._now())
 
     def invalidate(self) -> None:
         data = self._read()
@@ -146,3 +145,33 @@ class TokenManager:
         data["fetched_at"] = now
         self._write(data)
         return new_token
+
+
+def cooldown_remaining_at(cache_path: Path, now: float | None = None) -> float:
+    """Seconds left on a persisted token-fetch cooldown (0 if none or the file is missing)."""
+    when = time.time() if now is None else now
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError, OSError):
+        return 0.0
+    try:
+        until = float(data.get("cooldown_until", 0.0))
+    except (TypeError, ValueError):
+        return 0.0
+    return max(0.0, until - when)
+
+
+def longest_token_cooldown(
+    data_dir: Path, now: float | None = None
+) -> tuple[float, Path | None]:
+    """Longest remaining cooldown across data and trading token caches."""
+    when = time.time() if now is None else now
+    best = 0.0
+    best_path: Path | None = None
+    for name in ("groww_token.json", "groww_trading_token.json"):
+        path = data_dir / name
+        remaining = cooldown_remaining_at(path, when)
+        if remaining > best:
+            best = remaining
+            best_path = path
+    return best, best_path
