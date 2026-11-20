@@ -59,7 +59,8 @@ _HELP = (
     "/report - forward-test statistics\n"
     "Control\n"
     "/stop - no new trades for the rest of today (exits still run); trading restarts tomorrow\n"
-    "/start - allow new trades again today\n"
+    "/start - allow new trades again today; /start service (or /start bot) starts "
+    "OrbBot after /shutdown (OrbBotWatch listens while it is down)\n"
     "/exit <symbol> - close one open position now (a part of the symbol is enough)\n"
     "/flatten - close every open position now\n"
     "/rearm - put the broker-side stop back on open positions\n"
@@ -67,7 +68,7 @@ _HELP = (
     "/clearhalt - clear the kill switch / entry block so new entries are allowed\n"
     "/restart - restart the OrbBot Windows service (open positions and broker stops are kept)\n"
     "/shutdown - stop the OrbBot Windows service and leave it down "
-    "(nssm start OrbBot on the host to bring it back)\n"
+    "(/start service brings it back)\n"
     "/limits - capital, risk per trade, daily loss limit and lot cap now in force\n"
     "/capital <amount> - capital the bot sizes against (e.g. 750000 or 7.5L)\n"
     "/riskpct <percent> - risk per trade as % of capital (e.g. 1.5)\n"
@@ -105,6 +106,7 @@ class CommandKind(StrEnum):
     CLEARHALT = "clearhalt"
     RESTART = "restart"
     SHUTDOWN = "shutdown"
+    START_SERVICE = "start_service"
     DRYRUN = "dryrun"
     LIMITS = "limits"
     CAPITAL = "capital"
@@ -179,6 +181,8 @@ def parse_command(text: str) -> Command:
     kind = mapping.get(verb, CommandKind.UNKNOWN)
     if kind is CommandKind.STOP_TODAY and arg.lower() in {"service", "bot"}:
         return Command(kind=CommandKind.SHUTDOWN, arg="")
+    if kind is CommandKind.START_TODAY and arg.lower() in {"service", "bot"}:
+        return Command(kind=CommandKind.START_SERVICE, arg="")
     if kind is CommandKind.HOLIDAYS and arg.lower().startswith("remove"):
         return Command(kind=CommandKind.HOLIDAY, arg=arg)
     return Command(kind=kind, arg=arg)

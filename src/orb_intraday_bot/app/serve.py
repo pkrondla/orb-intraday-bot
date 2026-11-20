@@ -158,6 +158,7 @@ _CONTROL_KINDS = frozenset(
         CommandKind.CLEARHALT,
         CommandKind.RESTART,
         CommandKind.SHUTDOWN,
+        CommandKind.START_SERVICE,
         CommandKind.DRYRUN,
         CommandKind.LIMITS,
         CommandKind.CAPITAL,
@@ -526,12 +527,18 @@ def _handle_action_command(
             "ORB bot: shutdown requested by the operator. The service will stay down."
         )
         reply(
-            "Stopping the OrbBot service. It stays down until you start it on the host "
-            "(nssm start OrbBot). Open positions and their broker stops are kept."
+            "Stopping the OrbBot service. It stays down until you send /start service "
+            "(OrbBotWatch listens while it is down). Open positions and their broker stops "
+            "are kept."
         )
         state.stop_requested = True
         if runner is not None:
             runner.request_stop()
+    elif kind is CommandKind.START_SERVICE:
+        reply(
+            "OrbBot is already running. /start service is for bringing it back after "
+            "/shutdown."
+        )
     elif kind is CommandKind.DRYRUN:
         _handle_dryrun(command, ctx=ctx, state=state, reply=reply)
     elif kind in _LIMIT_KINDS:

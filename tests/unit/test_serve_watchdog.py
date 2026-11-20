@@ -184,3 +184,103 @@ def test_watchdog_stays_quiet_when_service_is_off(tmp_path: Path) -> None:
     )
     assert alerted is None
     assert notes.messages == []
+
+
+def test_orb_bot_is_down_when_service_off_or_not_running(tmp_path: Path) -> None:
+    from orb_intraday_bot.app.watchdog import orb_bot_is_down
+
+    ctx = _ctx(tmp_path)
+    assert orb_bot_is_down(ctx, is_running=lambda _n: True) is False
+    write_service_off(tmp_path, True)
+    assert orb_bot_is_down(ctx, is_running=lambda _n: True) is True
+    write_service_off(tmp_path, False)
+    assert orb_bot_is_down(ctx, is_running=lambda _n: False) is True
+
+
+def test_handle_down_command_starts_service_and_clears_marker(tmp_path: Path) -> None:
+    from orb_intraday_bot.app.watchdog import handle_down_command
+    from orb_intraday_bot.runtime.telegram_commands import Command, CommandKind
+
+    ctx = _ctx(tmp_path)
+    write_service_off(tmp_path, True)
+    replies: list[str] = []
+    started: list[str] = []
+    stopped: list[bool] = []
+
+    def start(name: str) -> tuple[bool, str]:
+        started.append(name)
+        return True, f"Starting {name}."
+
+    handle_down_command(
+        Command(CommandKind.START_SERVICE),
+        ctx=ctx,
+        reply=replies.append,
+        start=start,
+        on_starting=lambda: stopped.append(True),
+    )
+    assert not service_off_path(tmp_path).exists()
+    assert started == ["OrbBot"]
+    assert stopped == [True]
+    assert replies == ["Starting OrbBot."]
+
+
+def test_handle_down_command_rejects_other_commands(tmp_path: Path) -> None:
+    from orb_intraday_bot.app.watchdog import handle_down_command
+    from orb_intraday_bot.runtime.telegram_commands import Command, CommandKind
+
+    ctx = _ctx(tmp_path)
+    replies: list[str] = []
+    handle_down_command(
+        Command(CommandKind.STATUS), ctx=ctx, reply=replies.append, start=lambda _n: (True, "x")
+    )
+    assert "OrbBot is down" in replies[0]
+    assert "/start service" in replies[0]
+
+
+def test_watchdog_loop_drains_start_service_when_down(tmp_path: Path) -> None:
+    from orb_intraday_bot.app.watchdog import watchdog_loop
+    from orb_intraday_bot.runtime.telegram_commands import Command, CommandKind
+
+    ctx = _ctx(tmp_path)
+    write_service_off(tmp_path, True)
+    notes = Recorder()
+    started: list[str] = []
+
+    # Inject a fake poller builder by putting a command on the bus after loop starts.
+    # Drive one iteration with a pre-seeded bus via monkeypatch of build_command_poller.
+    import orb_intraday_bot.app.watchdog as watch_mod
+
+    bus_holder: dict[str, CommandBus] = {}
+
+    class FakePoller:
+        def start(self) -> None:
+            return None
+
+        def stop(self, timeout: float = 5.0) -> None:
+            return None
+
+    def fake_build(settings, bus, reply):  # noqa: ANN001
+        bus_holder["bus"] = bus
+        bus.put(Command(CommandKind.START_SERVICE))
+        return FakePoller()
+
+    original = watch_mod.build_command_poller
+    watch_mod.build_command_poller = fake_build  # type: ignore[assignment]
+    try:
+        code = watchdog_loop(
+            ctx,
+            clock=FixedClock(datetime(2026, 10, 16, 11, 0, tzinfo=IST)),
+            sleep=lambda _s: None,
+            notifier=notes,
+            max_iterations=1,
+            poll_sec=0,
+            is_running=lambda _n: False,
+            start=lambda name: (started.append(name) or True, f"Starting {name}."),
+        )
+    finally:
+        watch_mod.build_command_poller = original  # type: ignore[assignment]
+
+    assert code == 0
+    assert started == ["OrbBot"]
+    assert not service_off_path(tmp_path).exists()
+    assert any("Starting OrbBot" in m for m in notes.messages)

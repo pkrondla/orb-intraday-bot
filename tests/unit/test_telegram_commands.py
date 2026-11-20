@@ -27,6 +27,8 @@ def test_parse_commands() -> None:
     assert parse_command("/stop bot").kind is CommandKind.SHUTDOWN
     assert parse_command("/restart").kind is CommandKind.RESTART
     assert parse_command("/start").kind is CommandKind.START_TODAY
+    assert parse_command("/start service").kind is CommandKind.START_SERVICE
+    assert parse_command("/start bot").kind is CommandKind.START_SERVICE
     assert parse_command("/resume").kind is CommandKind.START_TODAY
     assert parse_command("/arm dead").kind is CommandKind.UNKNOWN      # no daily arm any more
     assert parse_command("hello").kind is CommandKind.UNKNOWN

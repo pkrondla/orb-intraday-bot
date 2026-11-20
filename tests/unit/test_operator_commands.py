@@ -104,6 +104,8 @@ def _database(ctx: AppContext) -> TradeStore:
         ("/restart ab12", CommandKind.RESTART, "ab12"),
         ("/shutdown", CommandKind.SHUTDOWN, ""),
         ("/stop service", CommandKind.SHUTDOWN, ""),
+        ("/start service", CommandKind.START_SERVICE, ""),
+        ("/start bot", CommandKind.START_SERVICE, ""),
         ("/risk@my_bot", CommandKind.RISK, ""),
     ],
 )
@@ -128,6 +130,7 @@ def test_the_help_asks_for_no_codes_and_explains_each_command() -> None:
     ):
         assert " - " in lines[word]                       # every command has its purpose
     assert "code" not in _HELP.lower()
+    assert "/start service" in _HELP
     assert len(_HELP) < 4000                              # one Telegram message
 
 
@@ -505,10 +508,18 @@ def test_shutdown_leaves_the_service_down(tmp_path: Path) -> None:
     ctx, state = _ctx(tmp_path), _state()
     notes = Recorder()
     reply = _send(CommandKind.SHUTDOWN, "", ctx=ctx, state=state, notes=notes)[0]
-    assert "stays down" in reply and "nssm start OrbBot" in reply
+    assert "stays down" in reply and "/start service" in reply
     assert state.stop_requested and serve.should_stop(tmp_path, state)
     assert serve.service_off_path(tmp_path).exists()
     assert "stay down" in notes.joined()
+
+
+def test_start_service_while_running_says_already_up(tmp_path: Path) -> None:
+    ctx, state = _ctx(tmp_path), _state()
+    reply = _send(CommandKind.START_SERVICE, "", ctx=ctx, state=state)[0]
+    assert "already running" in reply
+    assert not state.stop_requested
+    assert not serve.service_off_path(tmp_path).exists()
 
 
 def test_shutdown_during_a_session_stops_the_runner(tmp_path: Path) -> None:

@@ -3,6 +3,9 @@
 A separate process from `orb-bot serve`. During market hours it reads the heartbeat; if the
 heartbeat is stale or the status is `error`, it alerts on Telegram. It never places orders
 (confirmed: alert only; broker-side stops protect live positions).
+
+While OrbBot is down (SERVICE_OFF or the Windows service not running), this process listens
+for `/start service` so the operator can bring OrbBot back without logging onto the host.
 """
 
 from __future__ import annotations
@@ -15,13 +18,27 @@ from datetime import date, datetime
 from datetime import time as dt_time
 
 from orb_intraday_bot.app.context import AppContext, load_context
-from orb_intraday_bot.app.serve import service_off_path
+from orb_intraday_bot.app.serve import service_off_path, write_service_off
+from orb_intraday_bot.app.service_control import (
+    ORB_BOT_SERVICE,
+    IsRunningFunc,
+    StartFunc,
+    is_service_running,
+    start_service,
+)
 from orb_intraday_bot.core.clock import IST, Clock, SystemClock
 from orb_intraday_bot.runtime.alerts import Alerts
 from orb_intraday_bot.runtime.calendar import is_trading_day
 from orb_intraday_bot.runtime.holiday_overrides import active_holidays
 from orb_intraday_bot.runtime.monitor import ACTIVE_STATUSES, ALIVE_WITHIN_SEC, read_heartbeat
 from orb_intraday_bot.runtime.notify import Notifier, build_notifier
+from orb_intraday_bot.runtime.telegram_commands import (
+    Command,
+    CommandBus,
+    CommandKind,
+    TelegramCommandPoller,
+    build_command_poller,
+)
 
 log = logging.getLogger("orb.watchdog")
 MARKET_OPEN = dt_time(9, 15)
@@ -30,6 +47,11 @@ POLL_SEC = 30
 # How long after a stale heartbeat before we alert (slightly above ALIVE_WITHIN_SEC).
 STALE_SEC = ALIVE_WITHIN_SEC + 30
 COOLDOWN_SEC = 300          # do not re-alert more often than this
+
+_DOWN_HELP = (
+    "OrbBot is down. Send /start service (or /start bot) to start it again. "
+    "Other commands need OrbBot running."
+)
 
 
 SleepFunc = Callable[[float], None]
@@ -45,6 +67,43 @@ def _urllib_ping(url: str) -> None:  # pragma: no cover - network
 def in_market_hours(now: datetime) -> bool:
     local = now.astimezone(IST)
     return MARKET_OPEN <= local.time() <= MARKET_CLOSE
+
+
+def orb_bot_is_down(
+    ctx: AppContext,
+    *,
+    is_running: IsRunningFunc = is_service_running,
+) -> bool:
+    """True when OrbBot should not own Telegram (stay-down marker or service not running)."""
+    if service_off_path(ctx.data_dir).exists():
+        return True
+    return not is_running(ORB_BOT_SERVICE)
+
+
+def handle_down_command(
+    command: Command,
+    *,
+    ctx: AppContext,
+    reply: Callable[[str], None],
+    start: StartFunc = start_service,
+    on_starting: Callable[[], None] | None = None,
+) -> None:
+    """Handle a Telegram command while OrbBot is down. Only /start service starts it."""
+    if command.kind is CommandKind.HELP:
+        reply(_DOWN_HELP)
+        return
+    if command.kind is CommandKind.START_SERVICE:
+        write_service_off(ctx.data_dir, False)
+        if on_starting is not None:
+            on_starting()
+        ok, message = start(ORB_BOT_SERVICE)
+        log.info("start service via watchdog: ok=%s %s", ok, message)
+        reply(message if ok else f"ORB bot: {message}")
+        return
+    if command.kind is CommandKind.SHUTDOWN:
+        reply("OrbBot is already down. Send /start service when you want it back.")
+        return
+    reply(_DOWN_HELP)
 
 
 def check_once(
@@ -116,6 +175,8 @@ def watchdog_loop(
     ping: PingFunc | None = None,
     max_iterations: int | None = None,
     poll_sec: float = POLL_SEC,
+    is_running: IsRunningFunc = is_service_running,
+    start: StartFunc = start_service,
 ) -> int:
     clock = clock or SystemClock()
     sleep = sleep or time.sleep
@@ -123,8 +184,39 @@ def watchdog_loop(
     alerts = Alerts(notifier)
     last_alerted: datetime | None = None
     iterations = 0
+    bus = CommandBus()
+    poller: TelegramCommandPoller | None = None
+
+    def reply(text: str) -> None:
+        notifier.send(text)
+
+    def stop_poller() -> None:
+        nonlocal poller
+        if poller is not None:
+            poller.stop()
+            poller = None
+
     try:
         while True:
+            down = orb_bot_is_down(ctx, is_running=is_running)
+            if down and poller is None:
+                poller = build_command_poller(ctx.settings, bus, reply)
+                if poller is not None:
+                    poller.start()
+                    log.info("Telegram listening for /start service (OrbBot is down)")
+            elif not down:
+                stop_poller()
+
+            if poller is not None:
+                for command in bus.drain():
+                    handle_down_command(
+                        command,
+                        ctx=ctx,
+                        reply=reply,
+                        start=start,
+                        on_starting=stop_poller,
+                    )
+
             last_alerted = check_once(
                 ctx, alerts, clock.now(), ping=ping or _urllib_ping,
                 last_alerted_at=last_alerted,
@@ -135,6 +227,8 @@ def watchdog_loop(
             sleep(poll_sec)
     except KeyboardInterrupt:
         return 130
+    finally:
+        stop_poller()
 
 
 def main() -> int:  # pragma: no cover - process entrypoint
