@@ -102,7 +102,9 @@ $watchLauncher = Join-Path $RepoPath "start-orb-watch.ps1"
     '  if ($parts.Count -eq 2) { [System.Environment]::SetEnvironmentVariable($parts[0], $parts[1], "Process") }'
     '}'
     "Set-Location `$repo"
+    # Pass Python's exit code to NSSM (e.g. 64 = /shutdown stay down).
     "& `"$venvPython`" -m orb_intraday_bot serve"
+    'exit $LASTEXITCODE'
 ) | Set-Content -Path $serveLauncher -Encoding utf8
 
 @(
@@ -115,6 +117,7 @@ $watchLauncher = Join-Path $RepoPath "start-orb-watch.ps1"
     '}'
     "Set-Location `$repo"
     "& `"$venvPython`" -m orb_intraday_bot watchdog"
+    'exit $LASTEXITCODE'
 ) | Set-Content -Path $watchLauncher -Encoding utf8
 
 & $nssmHelper -Action Install -RepoPath $RepoPath -ServiceName $ServiceName -WatchServiceName $WatchServiceName

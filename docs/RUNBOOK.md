@@ -36,9 +36,14 @@ Telegram commands (authorized chat only). `/help` lists them.
 - `/restart` ends the session and the OrbBot Windows service; NSSM starts it again. Open
   positions and their broker stops are restored on startup.
 - `/shutdown` (or `/stop service`) ends the session and leaves OrbBot down. NSSM does not
-  start it again. Open positions and broker stops stay as they are. Bring it back on the
+  start it again (Python exit 64 → launcher `exit $LASTEXITCODE` → NSSM `AppExit 64 Exit`).
+  Open positions and broker stops stay as they are. Bring it back on the
   host with `nssm start OrbBot` (a deploy also starts it). Telegram commands do not work
   while it is down. The watchdog stays quiet for an intentional shutdown.
+- **Groww token cooldown** (`TokenCooldownError: … Ns left`): do **not** `/restart`. Send
+  `/shutdown`, wait until the pause ends (default 3 minutes, or until `cooldown_until` in
+  `data/groww_token.json` is past), then `nssm start OrbBot` once. `/restart` during the
+  pause only renews failed starts and Telegram alerts.
 - `/dryrun` shows DRY_RUN and where it comes from. `/dryrun off` switches to REAL orders and
   `/dryrun on` back to a dry run. No code is asked. It saves the choice in `data/DRY_RUN_OVERRIDE`,
   restarts the bot, and refuses while a position is open (close it first) or when real orders are not
@@ -77,7 +82,10 @@ stale signals as MISSED (never entered late). Telegram `/restart` does the same 
 
 ## Shutdown
 
-Telegram `/shutdown` (or `/stop service`) stops OrbBot and leaves it down. To start it again:
+Telegram `/shutdown` (or `/stop service`) stops OrbBot and leaves it down. Confirm on the host
+with `nssm status OrbBot` → `SERVICE_STOPPED`. If it comes back as `STARTED` immediately,
+the launcher is not passing exit 64 (redeploy, or add `exit $LASTEXITCODE` after the Python
+line in `C:\orb-bot\start-orb-bot.ps1`). To start it again:
 
 ```powershell
 nssm start OrbBot

@@ -324,7 +324,9 @@ jobs:
                   '  if ($parts.Count -eq 2) { [System.Environment]::SetEnvironmentVariable($parts[0], $parts[1], "Process") }'
                   '}'
                   "Set-Location `$repo"
+                  # Pass Python's exit code to NSSM (e.g. 64 = /shutdown stay down).
                   "& `"$venv`" -m orb_intraday_bot $($pair[1])"
+                  'exit $LASTEXITCODE'
                 ) | Set-Content -Path $path -Encoding utf8
               }
               Write-Host "launchers written"
