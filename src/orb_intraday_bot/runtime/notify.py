@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 import queue
+import secrets
 import ssl
 import threading
 import time
@@ -16,6 +17,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from dataclasses import dataclass
 from typing import Protocol
 
 import certifi
@@ -45,9 +47,59 @@ class NullNotifier:
     def send(self, text: str) -> bool:
         return True
 
+    def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+        return False
+
 
 PostFunc = Callable[[str, bytes], bytes]
+PostDocumentFunc = Callable[[str, bytes, str], bytes]
 SleepFunc = Callable[[float], None]
+
+
+@dataclass(frozen=True, slots=True)
+class _FileJob:
+    filename: str
+    content: bytes
+    caption: str
+
+
+def encode_multipart(
+    fields: dict[str, str],
+    *,
+    file_field: str,
+    filename: str,
+    content: bytes,
+    content_type: str,
+) -> tuple[bytes, str]:
+    """A multipart body and its Content-Type, for Telegram sendDocument."""
+    boundary = "orb" + secrets.token_hex(12)
+    while boundary.encode() in content:
+        boundary = "orb" + secrets.token_hex(12)
+    blocks: list[bytes] = []
+    for name, value in fields.items():
+        blocks.append(
+            (
+                f"--{boundary}\r\n"
+                f'Content-Disposition: form-data; name="{name}"\r\n\r\n'
+                f"{value}\r\n"
+            ).encode()
+        )
+    blocks.append(
+        (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
+            f"Content-Type: {content_type}\r\n\r\n"
+        ).encode()
+        + content
+        + b"\r\n"
+    )
+    blocks.append(f"--{boundary}--\r\n".encode())
+    return b"".join(blocks), f"multipart/form-data; boundary={boundary}"
+
+
+def _document_filename(name: str) -> str:
+    cleaned = "".join(ch if ch.isalnum() or ch in ".-_" else "-" for ch in name)
+    return (cleaned or "orb-trades.csv")[-120:]
 
 
 def ssl_context() -> ssl.SSLContext:
@@ -56,8 +108,12 @@ def ssl_context() -> ssl.SSLContext:
 
 
 def _urllib_post(url: str, body: bytes) -> bytes:  # pragma: no cover - network
+    return _urllib_post_typed(url, body, "application/json")
+
+
+def _urllib_post_typed(url: str, body: bytes, content_type: str) -> bytes:  # pragma: no cover
     request = urllib.request.Request(
-        url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+        url, data=body, headers={"Content-Type": content_type}, method="POST"
     )
     with urllib.request.urlopen(  # noqa: S310
         request, timeout=_TIMEOUT_SEC, context=ssl_context()
@@ -113,13 +169,15 @@ class TelegramNotifier:
         sleep: SleepFunc = time.sleep,
         *,
         async_outbox: bool = True,
+        post_document: PostDocumentFunc | None = None,
     ) -> None:
         self._token = token.strip()
         self._url = f"https://api.telegram.org/bot{self._token}/sendMessage"
         self._chat_id = chat_id
         self._post = post
+        self._post_document = post_document or _urllib_post_typed
         self._sleep = sleep
-        self._queue: queue.Queue[tuple[str, str | None] | None] = queue.Queue(
+        self._queue: queue.Queue[tuple[str, str | None] | _FileJob | None] = queue.Queue(
             maxsize=_OUTBOX_SIZE
         )
         self._thread: threading.Thread | None = None
@@ -145,6 +203,18 @@ class TelegramNotifier:
                 ok = False
         return ok
 
+    def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+        """Send a file. Queued when the outbox is on, so the trading loop does not wait."""
+        job = _FileJob(_document_filename(filename), content, caption[:1024])
+        if self._thread is None:
+            return self._deliver_document(job)
+        try:
+            self._queue.put_nowait(job)
+        except queue.Full:
+            log.warning("Telegram outbox full; dropping a file")
+            return False
+        return True
+
     def close(self, timeout: float = 5.0) -> None:
         """Flush the outbox (best effort) and stop the worker. Safe to call more than once."""
         if self._thread is None:
@@ -159,6 +229,9 @@ class TelegramNotifier:
             item = self._queue.get()
             if item is None:
                 return
+            if isinstance(item, _FileJob):
+                self._deliver_document(item)
+                continue
             text, parse_mode = item
             self._deliver(text, parse_mode)
 
@@ -181,6 +254,28 @@ class TelegramNotifier:
         log.warning("Telegram send failed after %s attempts: %s", _RETRIES, detail)
         return False
 
+    def _deliver_document(self, job: _FileJob) -> bool:
+        url = f"https://api.telegram.org/bot{self._token}/sendDocument"
+        body, content_type = encode_multipart(
+            {"chat_id": self._chat_id, "caption": job.caption},
+            file_field="document",
+            filename=job.filename,
+            content=job.content,
+            content_type="text/csv",
+        )
+        last_err: Exception | None = None
+        for attempt in range(_RETRIES):
+            try:
+                self._post_document(url, body, content_type)
+                return True
+            except Exception as exc:        # never let an alert failure reach the trading loop
+                last_err = exc
+                if attempt < _RETRIES - 1:
+                    self._sleep(_BACKOFF_SEC[min(attempt, len(_BACKOFF_SEC) - 1)])
+        detail = format_telegram_http_error(last_err or RuntimeError("unknown"), self._token)
+        log.warning("Telegram file send failed after %s attempts: %s", _RETRIES, detail)
+        return False
+
 
 class CompositeNotifier:
     """Fan out to several notifiers. Failures in one never stop the others."""
@@ -195,6 +290,20 @@ class CompositeNotifier:
                 ok = notifier.send(text) and ok
             except Exception as exc:
                 ok = False
+                log.warning(
+                    "CompositeNotifier: %s failed: %s", type(notifier).__name__, type(exc).__name__
+                )
+        return ok
+
+    def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+        ok = False
+        for notifier in self._notifiers:
+            send = getattr(notifier, "send_document", None)
+            if not callable(send):
+                continue
+            try:
+                ok = bool(send(filename, content, caption)) or ok
+            except Exception as exc:
                 log.warning(
                     "CompositeNotifier: %s failed: %s", type(notifier).__name__, type(exc).__name__
                 )

@@ -96,6 +96,57 @@ def test_telegram_splits_long_messages() -> None:
     assert all(len(p["text"]) <= 3900 for _, p in fake.calls)
 
 
+def test_send_document_posts_csv_as_multipart() -> None:
+    posted: list[tuple[str, bytes, str]] = []
+
+    def capture(url: str, body: bytes, content_type: str) -> bytes:
+        posted.append((url, body, content_type))
+        return b'{"ok":true}'
+
+    notifier = TelegramNotifier(
+        "tok", "42", post=lambda _url, _body: b"{}", sleep=lambda _s: None,
+        async_outbox=False, post_document=capture,
+    )
+    assert notifier.send_document("orb trades.csv", b"a,b\n1,2\n", "hello")
+    url, body, content_type = posted[0]
+    assert url.endswith("/bottok/sendDocument")
+    assert content_type.startswith("multipart/form-data; boundary=")
+    assert b'name="chat_id"' in body and b"\r\n42\r\n" in body
+    assert b'filename="orb-trades.csv"' in body
+    assert b"a,b\n1,2\n" in body and b"hello" in body
+
+
+def test_send_document_failure_does_not_raise() -> None:
+    def boom(_url: str, _body: bytes, _content_type: str) -> bytes:
+        raise TimeoutError("slow")
+
+    notifier = TelegramNotifier(
+        "tok", "42", post=lambda _url, _body: b"{}", sleep=lambda _s: None,
+        async_outbox=False, post_document=boom,
+    )
+    assert notifier.send_document("orb-trades.csv", b"x", "caption") is False
+
+
+def test_send_document_uses_the_outbox() -> None:
+    posted: list[bytes] = []
+
+    def capture(_url: str, body: bytes, _content_type: str) -> bytes:
+        posted.append(body)
+        return b'{"ok":true}'
+
+    notifier = TelegramNotifier(
+        "tok", "42", post=lambda _url, _body: b"{}", sleep=lambda _s: None,
+        async_outbox=True, post_document=capture,
+    )
+    assert notifier.send_document("orb-trades.csv", b"csv-body", "cap")
+    notifier.close(timeout=2)
+    assert posted and b"csv-body" in posted[0]
+
+
+def test_null_notifier_cannot_send_a_file() -> None:
+    assert NullNotifier().send_document("orb-trades.csv", b"x", "c") is False
+
+
 def test_async_outbox_delivers_and_close_flushes() -> None:
     fake = _FakePost()
     n = TelegramNotifier("tok", "42", post=fake, sleep=fake.sleep, async_outbox=True)

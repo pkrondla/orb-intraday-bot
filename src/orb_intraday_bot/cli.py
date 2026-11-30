@@ -4,6 +4,7 @@
     replay DATE...    replay past days on real futures candles (synthetic option prices)
     sweep             compare config variants on the same candles
     report            forward-test statistics from the database
+    export            CSV of every recorded signal and its trade
     reconcile [DATE]  compare a live day with a replay of the same candles
     status            is a run alive, and what is it doing
     summary [DATE]    trades and P&L of a day from the database
@@ -22,6 +23,7 @@ import sys
 import time
 from collections.abc import Sequence
 from datetime import date, datetime
+from pathlib import Path
 
 from orb_intraday_bot import __version__
 from orb_intraday_bot.app.context import AppContext, build_market_data, load_context
@@ -181,6 +183,37 @@ def cmd_sweep(args: argparse.Namespace) -> int:
 
 
 # -- forward test: report, reconcile, summary ----------------------------------------------
+def cmd_export(args: argparse.Namespace) -> int:
+    from orb_intraday_bot.app.export_trades import build_trade_export
+
+    ctx = load_context()
+    if not ctx.database_path.exists():
+        return _no_database(ctx)
+    try:
+        first = date.fromisoformat(args.first) if args.first else None
+        last = date.fromisoformat(args.to) if args.to else None
+    except ValueError:
+        print("Dates must be YYYY-MM-DD.")
+        return 1
+    if first is not None and last is not None and first > last:
+        print("The start date is after the end date.")
+        return 1
+    store = TradeStore(ctx.database_path)
+    try:
+        export = build_trade_export(store, first, last)
+    finally:
+        store.close()
+    if args.csv:
+        path = Path(args.csv)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(export.csv_text, encoding="utf-8", newline="\n")
+        print(f"{export.caption}\nWritten to {path}")
+        return 0
+    sys.stdout.write(export.csv_text)
+    print(export.caption, file=sys.stderr)
+    return 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     ctx = load_context()
     if not ctx.database_path.exists():
@@ -343,6 +376,13 @@ def build_parser() -> argparse.ArgumentParser:
     sweep.add_argument("--min-candles", type=int, default=0)
     sweep.add_argument("--refresh", action="store_true")
     sweep.set_defaults(func=cmd_sweep)
+    export = sub.add_parser(
+        "export", help="CSV of every recorded signal and its trade, for analysis"
+    )
+    export.add_argument("--from", dest="first", help="first day, YYYY-MM-DD")
+    export.add_argument("--to", help="last day, YYYY-MM-DD")
+    export.add_argument("--csv", metavar="FILE", help="write the file here (default: stdout)")
+    export.set_defaults(func=cmd_export)
     report = sub.add_parser("report", help="forward-test statistics from the database")
     report.add_argument("--from", dest="first", help="first day, YYYY-MM-DD")
     report.add_argument("--to", help="last day, YYYY-MM-DD")

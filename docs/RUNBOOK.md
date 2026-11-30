@@ -18,7 +18,7 @@ Telegram commands (authorized chat only). `/help` lists them.
 | Group | Commands |
 |---|---|
 | Status | `/status` (heartbeat, order mode, today's trading state, risk), `/mode`, `/version`, `/risk`, `/funds`, `/log [n]` |
-| Today | `/today`, `/pnl [day\|week\|month]`, `/positions`, `/progress` (stops, targets and broker stop per position), `/signals`, `/orders` (with entry-versus-plan slippage), `/levels`, `/report` |
+| Today | `/today`, `/pnl [day\|week\|month]`, `/positions`, `/progress` (stops, targets and broker stop per position), `/signals`, `/orders` (with entry-versus-plan slippage), `/levels`, `/report`, `/export` (CSV of every signal and its trade; `/export week`, `/export month`, or `/export YYYY-MM-DD YYYY-MM-DD`) |
 | Control | `/stop`, `/start`, `/start service`, `/exit <symbol>`, `/flatten`, `/rearm`, `/reconcile`, `/clearhalt`, `/restart`, `/shutdown`, `/dryrun [on\|off]`, `/limits`, `/capital <amount>`, `/riskpct <percent>`, `/dailyloss <percent>`, `/maxlots <n>`, `/holidays`, `/holiday remove <YYYY-MM-DD>` |
 
 - `/stop`: no new entries for the rest of today (open positions are still managed). It ends by

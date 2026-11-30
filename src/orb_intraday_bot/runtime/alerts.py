@@ -144,6 +144,13 @@ class Alerts:
         sent = self._notifier.send(as_telegram_html(format_reward_alert(progress, when)))
         return sent is not False
 
+    def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+        """Attach a file when the channel can. False means the caller should say so in text."""
+        send = getattr(self._notifier, "send_document", None)
+        if not callable(send):
+            return False
+        return bool(send(filename, content, caption))
+
     def day_end(self, text: str) -> None:
         self._notifier.send(text)
 

@@ -92,6 +92,8 @@ def _database(ctx: AppContext) -> TradeStore:
         ("/levels", CommandKind.LEVELS, ""),
         ("/funds", CommandKind.FUNDS, ""),
         ("/pnl week", CommandKind.PNL, "week"),
+        ("/export week", CommandKind.EXPORT, "week"),
+        ("/export 2026-10-01 2026-10-15", CommandKind.EXPORT, "2026-10-01 2026-10-15"),
         ("/progress", CommandKind.PROGRESS, ""),
         ("/mode", CommandKind.MODE, ""),
         ("/version", CommandKind.VERSION, ""),
@@ -122,7 +124,8 @@ def test_the_help_asks_for_no_codes_and_explains_each_command() -> None:
     lines = {ln.split()[0]: ln for ln in _HELP.splitlines() if ln.startswith("/")}
     for word in (
         "/status", "/mode", "/version", "/risk", "/funds", "/log", "/today", "/pnl",
-        "/positions", "/progress", "/signals", "/orders", "/levels", "/report", "/stop",
+        "/positions", "/progress", "/signals", "/orders", "/levels", "/report", "/export",
+        "/stop",
         "/start", "/exit", "/flatten", "/rearm", "/reconcile", "/clearhalt", "/restart",
         "/shutdown",
         "/help", "/dryrun", "/limits", "/capital", "/riskpct", "/dailyloss", "/maxlots",

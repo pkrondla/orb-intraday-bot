@@ -12,6 +12,7 @@ orb-bot replay --last 30            # past sessions on real futures candles (syn
 orb-bot replay 2026-10-14 --events  # one day, with every signal and exit
 orb-bot sweep --last 60            # compare config variants on the same candles
 orb-bot report                      # forward-test statistics from the database
+orb-bot export --csv trades.csv     # every signal and trade, for analysis
 orb-bot reconcile                   # today's live run against a replay of the same candles
 orb-bot run                         # one paper session; start before 09:15 IST, exits after 15:30
 orb-bot serve                       # always-on: run each trading day, sleep between sessions (EC2)

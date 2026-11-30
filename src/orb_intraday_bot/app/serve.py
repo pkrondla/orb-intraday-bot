@@ -622,6 +622,9 @@ def handle_command(
         finally:
             store.close()
         return
+    if command.kind is CommandKind.EXPORT:
+        _handle_export(command, ctx=ctx, alerts=alerts, reply=reply, now=now)
+        return
     if command.kind is CommandKind.STOP_TODAY:
         bus.stop_for(day)
         write_stopped_day(ctx.data_dir, day)
@@ -667,6 +670,39 @@ _HOLIDAY_USAGE = (
     "Usage: /holiday remove YYYY-MM-DD\n"
     "/holidays lists the dates in force."
 )
+
+
+def _handle_export(
+    command: Command,
+    *,
+    ctx: AppContext,
+    alerts: Alerts,
+    reply: Callable[[str], None],
+    now: datetime,
+) -> None:
+    """Send the analysis CSV. The file carries its own column definitions."""
+    from orb_intraday_bot.app.export_trades import build_trade_export, parse_export_bounds
+
+    parsed = parse_export_bounds(command.arg, now.astimezone(IST).date())
+    if isinstance(parsed, str):
+        reply(parsed)
+        return
+    if not ctx.database_path.exists():
+        reply("No database yet.")
+        return
+    store = TradeStore(ctx.database_path)
+    try:
+        export = build_trade_export(store, parsed.first, parsed.last)
+    finally:
+        store.close()
+    sent = alerts.send_document(
+        export.filename, export.csv_text.encode("utf-8"), export.caption
+    )
+    if not sent:
+        reply(
+            export.caption + "\nThe file could not be sent on Telegram. On the host, run: "
+            "orb-bot export --csv trades.csv"
+        )
 
 
 def _holiday_removal_reply(

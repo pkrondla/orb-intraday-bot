@@ -6,6 +6,11 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Added
+- `orb-bot export` and Telegram `/export` send one CSV of every recorded signal
+  and its trade (the plan, the fills, the orders, and why a signal was not taken).
+  The file defines its own columns, so it can be analysed without the codebase.
+
 ## [0.31.0] - 2026-11-30
 
 ### Changed

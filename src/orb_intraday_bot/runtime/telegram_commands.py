@@ -57,6 +57,7 @@ _HELP = (
     "/orders - today's orders and fills\n"
     "/levels - today's pivots and opening range\n"
     "/report - forward-test statistics\n"
+    "/export [day|week|month|YYYY-MM-DD] - CSV of every signal and its trade\n"
     "Control\n"
     "/stop - no new trades for the rest of today (exits still run); trading restarts tomorrow\n"
     "/start - allow new trades again today; /start service (or /start bot) starts "
@@ -90,6 +91,7 @@ class CommandKind(StrEnum):
     TODAY = "today"
     POSITIONS = "positions"
     REPORT = "report"
+    EXPORT = "export"
     STOP_TODAY = "stop_today"
     START_TODAY = "start_today"
     RISK = "risk"
@@ -149,6 +151,7 @@ def parse_command(text: str) -> Command:
         "today": CommandKind.TODAY,
         "positions": CommandKind.POSITIONS,
         "report": CommandKind.REPORT,
+        "export": CommandKind.EXPORT,
         "risk": CommandKind.RISK,
         "orders": CommandKind.ORDERS,
         "signals": CommandKind.SIGNALS,
