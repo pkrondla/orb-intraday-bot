@@ -74,6 +74,8 @@ _HELP = (
     "/riskpct <percent> - risk per trade as % of capital (e.g. 1.5)\n"
     "/dailyloss <percent> - daily loss limit as % of capital; trading halts past it\n"
     "/maxlots <n> - most lots in one trade (/limits reset restores the defaults)\n"
+    "/rladder <1 or 2> - R at which the option stop first locks the entry premium "
+    "(default 1; /rladder reset restores it)\n"
     "/dryrun [on|off] - show or switch DRY_RUN: off = REAL orders, on = no orders reach the "
     "broker (restarts the bot; only with no open position)\n"
     "/holidays - list weekday holidays and any date removed by Telegram\n"
@@ -113,6 +115,7 @@ class CommandKind(StrEnum):
     RISKPCT = "riskpct"
     DAILYLOSS = "dailyloss"
     MAXLOTS = "maxlots"
+    RLADDER = "rladder"
     FLATTEN = "flatten"
     HOLIDAYS = "holidays"
     HOLIDAY = "holiday"
@@ -169,6 +172,7 @@ def parse_command(text: str) -> Command:
         "riskpct": CommandKind.RISKPCT,
         "dailyloss": CommandKind.DAILYLOSS,
         "maxlots": CommandKind.MAXLOTS,
+        "rladder": CommandKind.RLADDER,
         "stop": CommandKind.STOP_TODAY,
         "pause": CommandKind.STOP_TODAY,
         "start": CommandKind.START_TODAY,

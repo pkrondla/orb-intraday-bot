@@ -6,6 +6,20 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-11-30
+
+### Changed
+- The option R ladder's first lock is configurable. `targets.r_ladder_arm` is 1
+  or 2 (default 1). At that R the option stop moves to the entry premium; each
+  later whole R leaves it one R behind. The arm is copied onto the position at
+  entry, so a trade already open keeps its own arm. `/rladder 1`, `/rladder 2`
+  and `/rladder reset` change the next entry and are kept across a restart.
+  `R_LADDER_ARM` is the optional GitHub default.
+- Golden replay: 545 signals unchanged. Trades 209 → 215. Fill-points 1414.5 →
+  625.7, charges 24329.22 → 25075.11. 32 sessions move. Breakeven exits 14 → 42,
+  R-ladder exits 14 → 22, hard stops 97 → 89, T1 exits 38 → 31. Lot-weighted
+  futures points 1265.3 → -1079.5.
+
 ## [0.30.0] - 2026-11-09
 
 ### Changed

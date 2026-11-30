@@ -18,7 +18,8 @@ jobs:
       #          TELEGRAM_BOT_TOKEN
       # Variables: WINRM_HOST, WINRM_USERNAME, TELEGRAM_CHAT_ID, LIVE_MODE (optional),
       #            LIVE_ARMED, DRY_RUN (default true), HEALTHCHECK_URL (optional),
-      #            CAPITAL_INR, RISK_PER_TRADE_PCT, DAILY_LOSS_LIMIT_PCT, MAX_LOTS_PER_TRADE
+      #            CAPITAL_INR, RISK_PER_TRADE_PCT, DAILY_LOSS_LIMIT_PCT, MAX_LOTS_PER_TRADE,
+      #            R_LADDER_ARM
       #            (all optional: unset keeps the value in config/*.yaml)
       #
       # One-time EC2 prerequisites (already true if GrowwBot is deployed):
@@ -75,6 +76,7 @@ jobs:
           RISK_PER_TRADE_PCT: ${{ vars.RISK_PER_TRADE_PCT || '' }}
           DAILY_LOSS_LIMIT_PCT: ${{ vars.DAILY_LOSS_LIMIT_PCT || '' }}
           MAX_LOTS_PER_TRADE: ${{ vars.MAX_LOTS_PER_TRADE || '' }}
+          R_LADDER_ARM: ${{ vars.R_LADDER_ARM || '' }}
         run: |
           python - <<'PY'
           import os, sys, base64, time, winrm
@@ -149,6 +151,7 @@ jobs:
               f"RISK_PER_TRADE_PCT={clean('RISK_PER_TRADE_PCT')}",
               f"DAILY_LOSS_LIMIT_PCT={clean('DAILY_LOSS_LIMIT_PCT')}",
               f"MAX_LOTS_PER_TRADE={clean('MAX_LOTS_PER_TRADE')}",
+              f"R_LADDER_ARM={clean('R_LADDER_ARM')}",
           ]
           clone_url = (
               f"https://x-access-token:{clean('GH_PAT')}@github.com/"

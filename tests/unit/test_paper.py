@@ -109,6 +109,7 @@ def test_open_copies_the_plan_and_books_entry_charges() -> None:
     assert p.crash_net == pytest.approx(105.0)      # 150 - 35 - 10; Groww / OPTION_STOP
     assert p.active_option_stop == pytest.approx(105.0)
     assert p.entry_charges == order_charges("BUY", 150.0, 3 * LOT, CFG.paper.charges).total
+    assert p.r_ladder_arm == 1
     assert p.is_open and p.opened_at == OPENED
 
 
@@ -351,8 +352,14 @@ def test_short_trade_mirrors_stops_and_targets() -> None:
     assert not p.is_open
 
 
-def _far_target(direction: Direction = Direction.LONG, config: StrategyConfig = CFG) -> Position:
-    p = opened(direction, config)
+def _far_target(
+    direction: Direction = Direction.LONG, config: StrategyConfig | None = None,
+) -> Position:
+    # The cases below describe the 2R arm. The default config arms at 1R.
+    cfg = config if config is not None else StrategyConfig.model_validate(
+        {"targets": {"r_ladder_arm": 2}}
+    )
+    p = opened(direction, cfg)
     p.t1 = p.t2 = p.futures_entry + p.sign * 400
     p.t1_trigger = p.t2_trigger = p.t1
     return p
@@ -448,6 +455,39 @@ def test_a_live_premium_locks_from_the_next_poll() -> None:
     fill = stopped[0].fill
     assert fill is not None and fill.reason is ExitReason.R_LADDER
     assert fill.futures_price == pytest.approx(22820)
+
+
+def test_one_r_arm_locks_the_entry_premium_from_the_next_bar() -> None:
+    p = _far_target(config=StrategyConfig())
+    assert p.r_ladder_arm == 1
+    events = evaluate_bar(p, bar(9, 36, 22800, 22835, 22810, 22820), None, CFG.paper)
+    assert p.is_open and p.option_ladder_stop == pytest.approx(150.0)
+    assert events[0].fill is None and "1R reached: stop moved to entry" in events[0].message
+    stopped = evaluate_bar(p, bar(9, 39, 22820, 22830, 22800, 22810), None, CFG.paper)
+    fill = stopped[0].fill
+    assert fill is not None and fill.reason is ExitReason.BREAKEVEN_STOP
+    assert fill.futures_price == pytest.approx(22800)
+
+
+def test_one_r_arm_locks_one_r_when_two_r_is_reached() -> None:
+    p = _far_target(config=StrategyConfig())
+    events = evaluate_bar(p, bar(9, 36, 22800, 22870, 22840, 22860), None, CFG.paper)
+    assert p.is_open and p.option_ladder_stop == pytest.approx(169.25)
+    assert "2R reached: stop moved to 1R" in events[0].message
+
+
+def test_one_r_arm_ignores_a_pullback_on_the_same_candle() -> None:
+    p = _far_target(config=StrategyConfig())
+    events = evaluate_bar(p, bar(9, 36, 22800, 22840, 22790, 22810), None, CFG.paper)
+    assert p.is_open and p.fills == []
+    assert p.option_ladder_stop == pytest.approx(150.0)
+    assert all(e.fill is None for e in events)
+
+
+def test_a_restored_position_without_an_arm_keeps_the_old_two_r_rule() -> None:
+    raw = opened().to_dict()
+    raw.pop("r_ladder_arm")
+    assert Position.from_dict(raw).r_ladder_arm == 2
 
 
 def test_r_ladder_can_be_turned_off() -> None:

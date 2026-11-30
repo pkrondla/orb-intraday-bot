@@ -165,6 +165,7 @@ _CONTROL_KINDS = frozenset(
         CommandKind.RISKPCT,
         CommandKind.DAILYLOSS,
         CommandKind.MAXLOTS,
+        CommandKind.RLADDER,
         CommandKind.HOLIDAY,
     }
 )
@@ -384,6 +385,7 @@ _LIMIT_KEYS = {
     CommandKind.RISKPCT: "risk_pct",
     CommandKind.DAILYLOSS: "daily_loss_pct",
     CommandKind.MAXLOTS: "max_lots",
+    CommandKind.RLADDER: "r_ladder_arm",
 }
 _LIMIT_KINDS = frozenset({CommandKind.LIMITS, *_LIMIT_KEYS})
 

@@ -72,6 +72,7 @@ def test_the_commands_are_parsed() -> None:
         ("riskpct", CommandKind.RISKPCT),
         ("dailyloss", CommandKind.DAILYLOSS),
         ("maxlots", CommandKind.MAXLOTS),
+        ("rladder", CommandKind.RLADDER),
         ("limits", CommandKind.LIMITS),
     ):
         command = parse_command(f"/{verb} 5")
@@ -115,6 +116,7 @@ def test_values_outside_the_range_are_refused(tmp_path: Path) -> None:
     for key, value in (
         ("capital", 500), ("capital", 5_000_000_000), ("risk_pct", 0), ("risk_pct", 50),
         ("daily_loss_pct", 30), ("max_lots", 0), ("max_lots", 500), ("max_lots", 1.5),
+        ("r_ladder_arm", 0), ("r_ladder_arm", 3), ("r_ladder_arm", 1.5),
     ):
         with pytest.raises(ValueError, match="must be"):
             controls.set(key, value)
@@ -209,6 +211,20 @@ def test_riskpct_dailyloss_and_maxlots_each_change_their_own_limit(tmp_path: Pat
     assert state.risk.limits.max_lots_per_trade == 3
 
 
+def test_rladder_sets_the_arm_for_the_next_entry(tmp_path: Path) -> None:
+    ctx, state = _fresh(tmp_path)
+    reply = _send(CommandKind.RLADDER, "2", ctx=ctx, state=state)[0]
+    assert "R ladder: 1R -> 2R" in reply
+    assert "Applies from the next entry" in reply
+    assert ctx.cfg.targets.r_ladder_arm == 2
+    saved = json.loads((tmp_path / OVERRIDE_FILE_NAME).read_text(encoding="utf-8"))
+    assert saved["r_ladder_arm"] == 2
+    back = _send(CommandKind.RLADDER, "reset", ctx=ctx, state=state)[0]
+    assert "Back to the default" in back and ctx.cfg.targets.r_ladder_arm == 1
+    assert "not a number" in _send(CommandKind.RLADDER, "on", ctx=ctx, state=state)[0]
+    assert ctx.cfg.targets.r_ladder_arm == 1
+
+
 def test_a_risk_per_trade_above_the_daily_limit_gets_a_warning(tmp_path: Path) -> None:
     ctx, state = _fresh(tmp_path)
     reply = _send(CommandKind.RISKPCT, "2", ctx=ctx, state=state)[0]      # daily limit is 1%
@@ -233,6 +249,7 @@ def test_limits_shows_every_value_and_where_it_comes_from(tmp_path: Path) -> Non
     assert "Risk per trade: 1% = Rs 5,000 per trade (default" in plain
     assert "Daily loss limit: 1% = Rs 5,000 a day (default" in plain
     assert "Max lots per trade: 1 (default" in plain
+    assert "R ladder: 1R (default" in plain
     _send(CommandKind.CAPITAL, "600000", ctx=ctx, state=state)
     after = _send(CommandKind.LIMITS, "", ctx=ctx, state=state)[0]
     assert "Capital: Rs 600,000 (set by Telegram" in after

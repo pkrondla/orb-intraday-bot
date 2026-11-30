@@ -251,7 +251,7 @@ def risk_text(risk: RiskEngine, *, stopped_today: bool) -> str:
 
 # ---- limits ---------------------------------------------------------------------------------
 def limits_text(controls: LimitControls) -> str:
-    """The four adjustable limits, what each means in rupees and where each value comes from."""
+    """The adjustable limits, what each means and where each value comes from."""
     rows = []
     for key, knob in KNOBS.items():
         value = controls.get(key)

@@ -45,8 +45,9 @@ If you rename the environment, change `environment:` in `.github/workflows/cd-ec
 | `RISK_PER_TRADE_PCT` | Optional default risk per trade in percent (`1.5` = 1.5%) |
 | `DAILY_LOSS_LIMIT_PCT` | Optional default daily loss limit in percent of capital (`1` = 1%) |
 | `MAX_LOTS_PER_TRADE` | Optional default lot cap per trade |
+| `R_LADDER_ARM` | Optional `1` or `2`. The R at which the option stop first locks the entry premium. Unset keeps `1` |
 
-The four limit variables are only the defaults. On Telegram `/capital`, `/riskpct`, `/dailyloss` and `/maxlots` change them at once without a redeploy, and the Telegram value wins (also after a redeploy) until `/limits reset`.
+The limit variables are only the defaults. On Telegram `/capital`, `/riskpct`, `/dailyloss`, `/maxlots` and `/rladder` change them at once without a redeploy, and the Telegram value wins (also after a redeploy) until `/limits reset`.
 
 ### The dry run (what to set before the first live market day)
 

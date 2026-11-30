@@ -53,15 +53,17 @@ class Settings(BaseSettings):
     )
 
     # Optional defaults for the money limits (GitHub variables). Empty or unset = the YAML value.
-    # Percentages are written as 1.5 for 1.5%. /capital, /riskpct, /dailyloss and /maxlots on
-    # Telegram override these without a redeploy (see runtime/limit_overrides.py).
+    # Percentages are written as 1.5 for 1.5%. /capital, /riskpct, /dailyloss, /maxlots and
+    # /rladder on Telegram override these without a redeploy (see runtime/limit_overrides.py).
     capital_inr: float | None = Field(default=None, alias="CAPITAL_INR")
     risk_per_trade_pct: float | None = Field(default=None, alias="RISK_PER_TRADE_PCT")
     daily_loss_limit_pct: float | None = Field(default=None, alias="DAILY_LOSS_LIMIT_PCT")
     max_lots_per_trade: int | None = Field(default=None, alias="MAX_LOTS_PER_TRADE")
+    r_ladder_arm: int | None = Field(default=None, alias="R_LADDER_ARM")
 
     @field_validator(
         "capital_inr", "risk_per_trade_pct", "daily_loss_limit_pct", "max_lots_per_trade",
+        "r_ladder_arm",
         mode="before",
     )
     @classmethod
@@ -131,10 +133,12 @@ class TargetsConfig(BaseModel):
     t1_book_fraction: float = Field(default=0.5, gt=0, lt=1)  # retired: one runner, not a fraction
     move_sl_to_entry_after_t1: bool = True  # leftover runner: futures stop to entry after T1
     # 1R is the option-rupee risk on the open card, (entry premium − sl_exit) × lots ×
-    # lot size. At 2R the option stop moves to the entry premium; each later whole R
-    # leaves it one whole R behind. The new premium applies from the next poll, or from
-    # the next candle in replay. The futures hard stop and the broker crash net are not moved.
+    # lot size. At r_ladder_arm (1 or 2) the option stop moves to the entry premium; each
+    # later whole R leaves it one whole R behind. The new premium applies from the next
+    # poll, or from the next candle in replay. The futures hard stop and the broker crash
+    # net are not moved. Copied onto the position at entry; /rladder changes the next trade.
     r_ladder: bool = True
+    r_ladder_arm: Literal[1, 2] = 1
     # Retired: T1 is the notes Target and is not pulled in. Kept so existing YAML still loads.
     t1_max_distance_points: float | None = Field(default=None, gt=0)
     # T1 fires when the futures extreme comes within this many points of the level (S2/R2

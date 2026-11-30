@@ -1,13 +1,15 @@
 """The money limits the operator can change from Telegram without a redeploy.
 
-Four numbers: capital, risk per trade, the daily loss limit and the lot cap. Each one is resolved
-in layers, a later layer winning:
+Five settings: capital, risk per trade, the daily loss limit, the lot cap and the R at which
+the option ladder first locks the entry premium. Each one is resolved in layers, a later layer
+winning:
 
 1. the YAML files (`config/default.yaml`, `config/risk.yaml`),
 2. the GitHub variables written to `.env` (`CAPITAL_INR`, `RISK_PER_TRADE_PCT`,
-   `DAILY_LOSS_LIMIT_PCT`, `MAX_LOTS_PER_TRADE`; percentages are written as 1.5 for 1.5%),
-3. what the operator set with `/capital`, `/riskpct`, `/dailyloss` or `/maxlots`, saved in
-   `data/LIMITS_OVERRIDE.json` so a restart or a redeploy keeps it.
+   `DAILY_LOSS_LIMIT_PCT`, `MAX_LOTS_PER_TRADE`, `R_LADDER_ARM`; percentages are written
+   as 1.5 for 1.5%),
+3. what the operator set with `/capital`, `/riskpct`, `/dailyloss`, `/maxlots` or `/rladder`,
+   saved in `data/LIMITS_OVERRIDE.json` so a restart or a redeploy keeps it.
 
 A change is made on the live config objects, so the next entry already uses it (no restart). Values
 outside a sane range are refused, to catch a typing slip such as an extra zero. `/limits reset`
@@ -22,6 +24,7 @@ import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from orb_intraday_bot.config.settings import Settings, StrategyConfig
 from orb_intraday_bot.risk.engine import RiskEngine
@@ -35,7 +38,7 @@ class Knob:
     key: str
     command: str          # the Telegram command that sets it
     label: str
-    unit: str             # "rs", "percent" or "count"
+    unit: str             # "rs", "percent", "count" or "r"
     low: float
     high: float
     env_name: str         # the GitHub variable (and .env name) that sets its default
@@ -54,6 +57,7 @@ KNOBS: dict[str, Knob] = {
             "DAILY_LOSS_LIMIT_PCT",
         ),
         Knob("max_lots", "/maxlots", "Max lots per trade", "count", 1, 50, "MAX_LOTS_PER_TRADE"),
+        Knob("r_ladder_arm", "/rladder", "R ladder", "r", 1, 2, "R_LADDER_ARM"),
     )
 }
 
@@ -97,6 +101,8 @@ class LimitControls:
             return round(self._cfg.sizing.risk_pct_per_trade * 100, 6)
         if key == "daily_loss_pct":
             return round(self._risk.limits.daily_loss_limit_pct * 100, 6)
+        if key == "r_ladder_arm":
+            return float(self._cfg.targets.r_ladder_arm)
         return float(self._risk.limits.max_lots_per_trade)
 
     def default(self, key: str) -> float:
@@ -121,6 +127,8 @@ class LimitControls:
             self._cfg.sizing.risk_pct_per_trade = value / 100
         elif key == "daily_loss_pct":
             self._risk.limits.daily_loss_limit_pct = value / 100
+        elif key == "r_ladder_arm":
+            self._cfg.targets.r_ladder_arm = _arm(value)
         else:
             self._risk.limits.max_lots_per_trade = int(value)
         if key in ("capital", "daily_loss_pct"):
@@ -130,7 +138,7 @@ class LimitControls:
     def check(key: str, value: float) -> str | None:
         """Why `value` is not acceptable for `key`, or None."""
         knob = KNOBS[key]
-        if knob.unit == "count" and value != int(value):
+        if knob.unit in {"count", "r"} and value != int(value):
             return f"{knob.label} must be a whole number."
         if not knob.low <= value <= knob.high:
             return (
@@ -177,6 +185,7 @@ class LimitControls:
             "risk_pct": settings.risk_per_trade_pct,
             "daily_loss_pct": settings.daily_loss_limit_pct,
             "max_lots": settings.max_lots_per_trade,
+            "r_ladder_arm": getattr(settings, "r_ladder_arm", None),
         }
         problems: list[str] = []
         for key, value in wanted.items():
@@ -222,9 +231,16 @@ class LimitControls:
         ]
 
 
+def _arm(value: float) -> Literal[1, 2]:
+    """1 or 2. `check` has already refused anything else."""
+    return 1 if int(value) == 1 else 2
+
+
 def format_value(knob: Knob, value: float) -> str:
     if knob.unit == "rs":
         return f"Rs {value:,.0f}"
     if knob.unit == "percent":
         return f"{value:g}%"
+    if knob.unit == "r":
+        return f"{value:g}R"
     return f"{value:g}"

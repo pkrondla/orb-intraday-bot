@@ -105,7 +105,10 @@ class Position:
     stop_at_entry: bool = False
     ladder_stop: float = 0.0          # legacy futures lock from before 0.29. Ignored.
     option_ladder_stop: float = 0.0   # 0 = unset. Option premium locked by the rupee R ladder.
-    r_ladder: bool = True             # 2R of option profit locks the entry premium.
+    r_ladder: bool = True             # option profit locks the entry premium, then trails
+    # Whole R at which the option stop first moves to the entry premium. 2 on a position
+    # saved before this field existed, so a restored trade keeps the rule it was opened under.
+    r_ladder_arm: int = 2
     status: PositionStatus = PositionStatus.OPEN
     closed_at: datetime | None = None
     # Start of the last closed candle applied to this position. A restart that replays the day's

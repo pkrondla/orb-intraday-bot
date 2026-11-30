@@ -3,8 +3,9 @@
 A position is closed by the first of:
 
 1. the futures price stop (35-point hard stop, or the touch level), then the rupee R ladder
-   on the option premium. 1R is the open card's option risk. At 2R the premium stop moves
-   to the entry premium; each later whole R leaves it one R behind. A live candle does not
+   on the option premium. 1R is the open card's option risk. At the position's arm (1R or 2R)
+   the premium stop moves to the entry premium; each later whole R leaves it one R behind.
+   A live candle does not
    move it (polls carry the live premium). The option crash net stays wide (broker SL and,
    if that order is missing, live option LTP at that net).
 2. T1 — the notes Target, on futures. One lot closes here; two or more leave a
@@ -350,8 +351,11 @@ def _futures_for_premium(position: Position, premium: float) -> float:
 def _advance_r_ladder(
     position: Position, favourable: float, bar: Bar, events: list[ExitEvent],
 ) -> None:
-    """Lock the entry premium at 2R, then one whole rupee R behind each later rung."""
+    """Lock the entry premium at the armed R, then one whole rupee R behind each later rung."""
     if not position.r_ladder or not position.is_open:
+        return
+    arm = int(position.r_ladder_arm)
+    if arm < 1:
         return
     one_r = position.entry_ltp - position.sl_exit
     risk = one_r * position.lots * position.lot_size
@@ -359,9 +363,9 @@ def _advance_r_ladder(
         return
     gross = position.gross_option_pnl + position.unrealized(favourable)
     reached = int(gross / risk + 1e-6)
-    if reached < 2:
+    if reached < arm:
         return
-    locked = 0 if reached == 2 else reached - 1
+    locked = 0 if reached == arm else reached - 1
     new_stop = _tick(position.entry_ltp + locked * one_r, position.tick_size)
     if position.option_ladder_stop > 0 and new_stop <= position.option_ladder_stop + 1e-9:
         return
