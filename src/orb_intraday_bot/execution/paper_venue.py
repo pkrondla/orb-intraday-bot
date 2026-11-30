@@ -60,6 +60,7 @@ class PaperVenue:
         record.fills.append(fill)
         record.filled_qty = intent.quantity
         record.avg_price = float(price)
+        record.avg_from_broker = True
         record.broker_order_id = fill.broker_order_id
         record.transition(OrderStatus.FILLED, at=now)
         self._orders[intent.idempotency_key] = record

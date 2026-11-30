@@ -93,6 +93,7 @@ class FakeBroker:
 
 def _venue(broker: FakeBroker, **kwargs: Any) -> GrowwVenue:
     kwargs.setdefault("fill_polls", 1)
+    kwargs.setdefault("avg_wait_polls", 0)
     return GrowwVenue(
         broker, clock=FixedClock(datetime(2026, 10, 16, 10, tzinfo=IST)),
         fill_wait_sec=0, **kwargs,
@@ -119,6 +120,7 @@ def test_entry_fills_at_the_brokers_price_not_the_limit_price() -> None:
     assert record.status is OrderStatus.FILLED
     assert record.filled_qty == 75
     assert record.avg_price == 98.5            # not the 100 limit
+    assert record.avg_from_broker is True
     assert record.mode == "live"
     assert broker.placed[0]["order_reference_id"].startswith("ORB-")
     assert broker.placed[0]["order_type"] == "LIMIT"
@@ -270,6 +272,7 @@ def test_a_stop_fill_with_no_average_price_uses_the_trigger() -> None:
     assert record.status is OrderStatus.FILLED
     assert record.filled_qty == 75
     assert record.avg_price == 80.0          # the SL trigger, not ₹0
+    assert record.avg_from_broker is False
 
 
 def test_a_limit_fill_with_no_average_price_uses_the_limit() -> None:
@@ -283,6 +286,45 @@ def test_a_limit_fill_with_no_average_price_uses_the_limit() -> None:
     venue.poll(record)
     assert record.status is OrderStatus.FILLED
     assert record.avg_price == 100.0
+    assert record.avg_from_broker is False
+
+
+def test_fallback_average_is_upgraded_when_groww_publishes_the_vwap() -> None:
+    broker = FakeBroker()
+    broker.fill = "none"
+    venue = _venue(broker, fill_polls=0, avg_wait_polls=0)
+    record = venue.submit(_entry(price=100.0))
+    broker.orders[record.broker_order_id].update(
+        order_status="EXECUTED", filled_quantity=75, average_fill_price=0
+    )
+    venue.poll(record)
+    assert record.avg_price == 100.0 and record.avg_from_broker is False
+    broker.orders[record.broker_order_id]["average_fill_price"] = 97.4
+    venue.refresh_average(record)
+    assert record.avg_price == 97.4
+    assert record.avg_from_broker is True
+
+
+def test_await_fill_waits_for_broker_average_before_returning() -> None:
+    broker = FakeBroker()
+    broker.fill = "none"
+    venue = _venue(broker, fill_polls=1, avg_wait_polls=3)
+    # First status poll during await: filled, no avg. Later polls publish the VWAP.
+    polls = {"n": 0}
+
+    def status(**kwargs: Any) -> dict[str, Any]:
+        polls["n"] += 1
+        row = dict(broker.orders[kwargs["groww_order_id"]])
+        row["order_status"] = "EXECUTED"
+        row["filled_quantity"] = 75
+        row["average_fill_price"] = 0.0 if polls["n"] < 3 else 96.5
+        return row
+
+    broker.get_order_status = status  # type: ignore[method-assign]
+    record = venue.submit(_entry(price=100.0))
+    assert record.status is OrderStatus.FILLED
+    assert record.avg_price == 96.5
+    assert record.avg_from_broker is True
 
 
 def test_average_price_nested_under_payload_is_read() -> None:

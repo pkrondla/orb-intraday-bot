@@ -6,6 +6,13 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Changed
+- Live fill accounting prefers Groww `average_fill_price` for entry and exit P&L
+  (and therefore the daily-loss switch). After a fill that still shows avg 0, the
+  venue keeps polling for the real VWAP before booking. A FILLED order whose avg
+  was only a limit/trigger fallback is upgraded when the broker average appears.
+  Flat-at-broker exits use the stop/exit order average, not option LTP.
+
 ### Added
 - `orb-bot export` and Telegram `/export` send one CSV of every recorded signal
   and its trade (the plan, the fills, the orders, and why a signal was not taken).

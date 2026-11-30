@@ -59,13 +59,22 @@ _ALERT_EVERY_SEC = 300.0
 _MARKET_RETRIES = 3
 
 
-def recorded_fill_price(record: OrderRecord, *, fallback: float = 0.0) -> float:
+def recorded_fill_price(
+    record: OrderRecord,
+    *,
+    fallback: float = 0.0,
+    venue: ExecutionVenue | None = None,
+) -> float:
     """Groww sometimes reports a fill with quantity and `average_fill_price` 0.
 
-    Prefer the broker average. If it is missing, the stop trigger, then the limit,
-    then the caller's fallback (the position's entry premium). Never return 0 when
-    any of those is known — booking a sale at ₹0 wipes the premium as a loss.
+    Prefer the broker average (refreshing the order when the venue can). If it is
+    still missing, the stop trigger, then the limit, then the caller's fallback
+    (the position's entry premium). Never return 0 when any of those is known —
+    booking a sale at ₹0 wipes the premium as a loss.
     """
+    _refresh_broker_average(venue, record)
+    if record.avg_price > 0 and record.avg_from_broker:
+        return float(record.avg_price)
     if record.avg_price > 0:
         return float(record.avg_price)
     intent = record.intent
@@ -81,6 +90,17 @@ def recorded_fill_price(record: OrderRecord, *, fallback: float = 0.0) -> float:
             )
             return float(value)
     return 0.0
+
+
+def _refresh_broker_average(venue: ExecutionVenue | None, record: OrderRecord) -> None:
+    """Ask the venue to replace a fallback avg with Groww's VWAP when it appears."""
+    if venue is None:
+        return
+    if record.avg_from_broker and record.avg_price > 0:
+        return
+    refresh = getattr(venue, "refresh_average", None)
+    if callable(refresh):
+        refresh(record)
 
 
 class LiveExecutor:
@@ -182,11 +202,13 @@ class LiveExecutor:
                 )
             self._veto(signal_id, symbol, "entry not filled in time: cancelled, not chasing")
 
+        self._finalize_average(record)
         price = record.avg_price if record.avg_price > 0 else limit_price
         log_event(
             log, "entry_filled", f"entry filled {symbol}", mode=self.mode, signal_id=signal_id,
             symbol=symbol, quantity=record.filled_qty, price=price, planned=plan.entry_ltp,
             ask=quote.ask, broker_order_id=record.broker_order_id,
+            avg_from_broker=record.avg_from_broker,
         )
         return EntryExecution(price=price, lots=lots, order_id=record.broker_order_id)
 
@@ -303,7 +325,9 @@ class LiveExecutor:
             if record.filled_qty > 0:        # the stop executed in part before it was cancelled
                 self._carry(
                     position, record.filled_qty,
-                    recorded_fill_price(record, fallback=position.entry_ltp),
+                    recorded_fill_price(
+                        record, fallback=position.entry_ltp, venue=self._venue
+                    ),
                 )
             self._clear_stop_fields(position)
             return True
@@ -319,7 +343,10 @@ class LiveExecutor:
                 continue
             self._venue.poll(record)
             if record.status is OrderStatus.FILLED:
-                price = recorded_fill_price(record, fallback=position.entry_ltp)
+                self._finalize_average(record)
+                price = recorded_fill_price(
+                    record, fallback=position.entry_ltp, venue=self._venue
+                )
                 if record.avg_price <= 0 and price > 0:
                     record.avg_price = price
                 self._persist(record, "stop_filled")
@@ -358,7 +385,7 @@ class LiveExecutor:
                 )
         held = self._held_qty(position.trading_symbol)
         if held is not None and held <= 0:
-            price = self._mark_price(position)
+            price = self._broker_exit_avg(position)
             log_event(
                 log, "exit_already_flat",
                 f"broker already flat {position.trading_symbol}; booking without a sell",
@@ -404,7 +431,10 @@ class LiveExecutor:
             raise ExitFailedError("the protective stop is not on record: not selling blind")
         self._venue.poll(record)
         if record.status is OrderStatus.FILLED:
-            price = recorded_fill_price(record, fallback=position.entry_ltp)
+            self._finalize_average(record)
+            price = recorded_fill_price(
+                record, fallback=position.entry_ltp, venue=self._venue
+            )
             if record.avg_price <= 0 and price > 0:
                 record.avg_price = price
             self._persist(record, "stop_filled")
@@ -412,7 +442,10 @@ class LiveExecutor:
         if not self._cancel_stop(position):
             record = self._stops.get(position.position_id) or record
             if record.status is OrderStatus.FILLED:       # it executed during the cancel
-                price = recorded_fill_price(record, fallback=position.entry_ltp)
+                self._finalize_average(record)
+                price = recorded_fill_price(
+                    record, fallback=position.entry_ltp, venue=self._venue
+                )
                 if record.avg_price <= 0 and price > 0:
                     record.avg_price = price
                 self._persist(record, "stop_filled")
@@ -456,6 +489,7 @@ class LiveExecutor:
             if record.status not in _TERMINAL:
                 record = self._cancel(record)
             if record.filled_qty > 0:
+                self._finalize_average(record)
                 unit = record.avg_price if record.avg_price > 0 else (price or 0.0)
                 value += record.filled_qty * unit
                 remaining -= record.filled_qty
@@ -556,13 +590,75 @@ class LiveExecutor:
             return None
         return int(actual.get(symbol, 0))
 
-    def _mark_price(self, position: Position) -> float:
+    def _finalize_average(self, record: OrderRecord) -> None:
+        """Prefer Groww's average_fill_price before booking option P&L.
+
+        Live GrowwVenue is built with `fill_polls=0` (the executor's `_wait` owns fill
+        detection), so the venue's post-fill avg wait may not have run. Re-poll here until
+        the broker VWAP appears or a short budget is spent.
+        """
+        if record.filled_qty <= 0:
+            return
+        attempts = 5
+        for i in range(attempts):
+            _refresh_broker_average(self._venue, record)
+            if record.avg_from_broker and record.avg_price > 0:
+                return
+            if i + 1 >= attempts:
+                break
+            self._venue.poll(record)
+            self._sleep(self._limits.order_poll_sec)
+        if not record.avg_from_broker and record.avg_price > 0:
+            log.warning(
+                "booking %s at fallback avg %.2f; Groww average_fill_price still missing",
+                record.intent.trading_symbol, record.avg_price,
+            )
+
+    def _broker_exit_avg(self, position: Position) -> float:
+        """Average used when the broker is already flat (no new sell to place).
+
+        Prefer the protective stop / a stored exit fill's broker average. Quote LTP is a last
+        resort only — it diverges from Groww's P&L statement and the daily-loss switch.
+        """
+        record = self._stop_record(position)
+        if record is not None and record.filled_qty > 0:
+            price = recorded_fill_price(
+                record, fallback=position.entry_ltp, venue=self._venue
+            )
+            if price > 0:
+                return price
+        if self._store is not None:
+            for row in reversed(self._store.orders_for_signal(position.position_id)):
+                leg = str(row["leg"] or "")
+                if leg not in {
+                    OrderLeg.PROTECT.value,
+                    OrderLeg.EXIT.value,
+                    OrderLeg.FLATTEN.value,
+                    OrderLeg.EOD.value,
+                }:
+                    continue
+                if str(row["status"]) != OrderStatus.FILLED.value:
+                    continue
+                avg = float(row["avg_price"] or 0)
+                if avg > 0:
+                    return avg
+        log.warning(
+            "no broker exit average for %s; falling back to quote/entry for P&L",
+            position.trading_symbol,
+        )
+        return self._quote_mark(position)
+
+    def _quote_mark(self, position: Position) -> float:
         quote = self._get_quote(position.trading_symbol)
         if quote is not None:
             for value in (quote.ltp, quote.bid, quote.ask):
                 if value is not None and value > 0:
                     return float(value)
         return position.entry_ltp
+
+    def _mark_price(self, position: Position) -> float:
+        """Deprecated alias: prefer `_broker_exit_avg` for booked P&L."""
+        return self._broker_exit_avg(position)
 
     def _get_quote(self, symbol: str) -> Quote | None:
         try:

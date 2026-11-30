@@ -113,6 +113,7 @@ class DryRunVenue:
         )
         record.filled_qty = intent.quantity
         record.avg_price = price
+        record.avg_from_broker = True
         record.transition(OrderStatus.FILLED, at=now)
         sign = 1 if intent.side == "BUY" else -1
         self._net[intent.trading_symbol] = (

@@ -112,6 +112,7 @@ class ScriptedVenue:
             FillReport(record.intent.idempotency_key, quantity, price, self._clock.now())
         )
         record.filled_qty, record.avg_price = quantity, price
+        record.avg_from_broker = True
         full = quantity >= record.intent.quantity
         record.transition(OrderStatus.FILLED if full else OrderStatus.PARTIAL)
 

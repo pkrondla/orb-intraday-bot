@@ -120,6 +120,7 @@ class GrowwVenue:
         fill_wait_sec: float = 2.0,
         fill_polls: int = 5,
         cancel_polls: int = 3,
+        avg_wait_polls: int = 5,
     ) -> None:
         self._client = client
         self._product = product
@@ -129,6 +130,8 @@ class GrowwVenue:
         self._fill_wait_sec = fill_wait_sec
         self._fill_polls = fill_polls
         self._cancel_polls = cancel_polls
+        # Extra polls after a fill whose average_fill_price is still 0 (Groww quirk).
+        self._avg_wait_polls = avg_wait_polls
         self._orders: dict[str, OrderRecord] = {}
 
     def submit(self, intent: OrderIntent) -> OrderRecord:
@@ -186,29 +189,91 @@ class GrowwVenue:
         return record
 
     def poll(self, record: OrderRecord) -> OrderRecord:
+        # A FILLED order whose average was a limit/trigger fallback must still be
+        # re-read: Groww often publishes average_fill_price a few polls later.
+        if record.status is OrderStatus.FILLED:
+            if not record.avg_from_broker:
+                self.refresh_average(record)
+            return record
         if record.status in _TERMINAL:
             return record
-        if not record.broker_order_id and not record.intent.reference_id:
-            return record
-        try:
-            if record.broker_order_id:
-                payload = _as_dict(
-                    self._client.get_order_status(
-                        segment="FNO", groww_order_id=record.broker_order_id
-                    )
-                )
-            else:
-                payload = _as_dict(
-                    self._client.get_order_status_by_reference(
-                        segment="FNO", order_reference_id=record.intent.reference_id
-                    )
-                )
-        except Exception as exc:
-            log.warning("poll failed: %s", type(exc).__name__)
+        payload = self._fetch_status(record)
+        if payload is None:
             return record
         self._apply_status(record, payload)
         self._orders[record.intent.idempotency_key] = record
         return record
+
+    def refresh_average(self, record: OrderRecord) -> OrderRecord:
+        """Re-read a filled order and replace a fallback avg with the broker VWAP when it appears.
+
+        Safe to call repeatedly. No-op when the broker average is already booked or missing.
+        """
+        if record.filled_qty <= 0:
+            return record
+        payload = self._fetch_status(record)
+        if payload is None:
+            return record
+        broker_avg = _extract_avg_price(payload)
+        if broker_avg <= 0:
+            return record
+        if (
+            record.avg_from_broker
+            and record.avg_price > 0
+            and abs(record.avg_price - broker_avg) < 1e-9
+        ):
+            return record
+        prev = record.avg_price
+        record.avg_price = broker_avg
+        record.avg_from_broker = True
+        if record.fills:
+            # Keep the last fill print in line with the order VWAP used for P&L.
+            last = record.fills[-1]
+            record.fills[-1] = FillReport(
+                intent_key=last.intent_key,
+                quantity=last.quantity,
+                price=broker_avg,
+                time=last.time,
+                broker_order_id=last.broker_order_id,
+                raw=payload,
+            )
+        elif record.filled_qty > 0:
+            record.fills.append(
+                FillReport(
+                    intent_key=record.intent.idempotency_key,
+                    quantity=record.filled_qty,
+                    price=broker_avg,
+                    time=self._clock.now().astimezone(IST),
+                    broker_order_id=record.broker_order_id,
+                    raw=payload,
+                )
+            )
+        if prev > 0 and abs(prev - broker_avg) > 1e-9:
+            log.info(
+                "broker average for %s upgraded %.2f -> %.2f",
+                record.intent.trading_symbol, prev, broker_avg,
+            )
+        self._orders[record.intent.idempotency_key] = record
+        return record
+
+    def _fetch_status(self, record: OrderRecord) -> dict[str, Any] | None:
+        if not record.broker_order_id and not record.intent.reference_id:
+            return None
+        try:
+            if record.broker_order_id:
+                return _as_dict(
+                    self._client.get_order_status(
+                        segment="FNO", groww_order_id=record.broker_order_id
+                    )
+                )
+            return _as_dict(
+                self._client.get_order_status_by_reference(
+                    segment="FNO", order_reference_id=record.intent.reference_id
+                )
+            )
+        except Exception as exc:
+            log.warning("poll failed: %s", type(exc).__name__)
+            return None
 
     def recent_fills(self, record: OrderRecord) -> list[FillReport]:
         return list(record.fills)
@@ -277,18 +342,31 @@ class GrowwVenue:
         for _ in range(self._fill_polls):
             self.poll(record)
             if record.status in _TERMINAL:
-                return
+                break
             self._sleep(self._fill_wait_sec)
-        # Leave as ACKNOWLEDGED / PARTIAL if not filled yet.
+        # Groww often marks EXECUTED with average_fill_price 0 for a few seconds.
+        # Wait for the real VWAP before the bot books entry/exit P&L.
+        if record.status is OrderStatus.FILLED and not record.avg_from_broker:
+            for _ in range(max(self._avg_wait_polls, 0)):
+                if record.avg_from_broker:
+                    return
+                self._sleep(self._fill_wait_sec)
+                self.refresh_average(record)
+            if not record.avg_from_broker and record.avg_price > 0:
+                log.warning(
+                    "broker fill for %s still has no average after %d waits; booked %.2f",
+                    record.intent.trading_symbol, self._avg_wait_polls, record.avg_price,
+                )
 
     def _apply_status(self, record: OrderRecord, payload: dict[str, Any]) -> None:
         now = self._clock.now().astimezone(IST)
         status = _extract_status(payload)
         filled = _extract_filled_qty(payload)
         broker_avg = _extract_avg_price(payload)
-        avg = broker_avg if broker_avg > 0 else _fallback_fill_price(record)
+        from_broker = broker_avg > 0
+        avg = broker_avg if from_broker else _fallback_fill_price(record)
         if (
-            broker_avg <= 0
+            not from_broker
             and avg > 0
             and (filled > 0 or status in _FILLED_STATUSES)
         ):
@@ -311,6 +389,21 @@ class GrowwVenue:
             )
             record.filled_qty = filled
             record.avg_price = avg
+            record.avg_from_broker = from_broker
+        elif from_broker and filled > 0 and not record.avg_from_broker:
+            # Qty already booked under a fallback; upgrade the average in place.
+            record.avg_price = broker_avg
+            record.avg_from_broker = True
+            if record.fills:
+                last = record.fills[-1]
+                record.fills[-1] = FillReport(
+                    intent_key=last.intent_key,
+                    quantity=last.quantity,
+                    price=broker_avg,
+                    time=last.time,
+                    broker_order_id=last.broker_order_id,
+                    raw=payload,
+                )
         if status in _FILLED_STATUSES or (
             filled >= record.intent.quantity > 0 and record.filled_qty >= record.intent.quantity
         ):
@@ -319,6 +412,7 @@ class GrowwVenue:
                     record.filled_qty = record.intent.quantity
                     if avg > 0:
                         record.avg_price = avg
+                        record.avg_from_broker = from_broker
                         record.fills.append(
                             FillReport(
                                 intent_key=record.intent.idempotency_key,

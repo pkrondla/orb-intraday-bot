@@ -106,6 +106,9 @@ class OrderRecord:
     broker_order_id: str = ""
     filled_qty: int = 0
     avg_price: float = 0.0
+    # True when avg_price came from the broker's average_fill_price (or dry-run/paper match).
+    # False when it is a limit/trigger fallback while Groww still reports 0 — keep refreshing.
+    avg_from_broker: bool = False
     reject_reason: str = ""
     mode: str = "paper"          # paper | dry_run | live: how the order was handled
     created_at: datetime | None = None
