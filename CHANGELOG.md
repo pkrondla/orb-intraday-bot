@@ -6,6 +6,12 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Fixed
+- December no longer stops the bot with Groww's `Year cannot be in the future`
+  when `get_expiries` is asked for January of the next calendar year. The next-
+  year call is skipped when Groww rejects it, and listed CE/PE expiries from the
+  instruments dump fill the gap so late-December weeklies still resolve.
+
 ### Changed
 - Neutral zone no longer hard-blocks aggressive entries (Case 1/2, consolidation).
   Those trades use T1 at 1R and the normal T2 runner (capped at R1/S1), with

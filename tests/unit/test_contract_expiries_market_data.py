@@ -115,6 +115,10 @@ def test_collect_expiries_december_rolls_year() -> None:
 
 
 # -- market data adapter, with a fake client -------------------------------------------------
+class FutureYearError(Exception):
+    """Mirrors GrowwAPIException when get_expiries is asked for next calendar year."""
+
+
 class FakeClient:
     CANDLE_INTERVAL_MIN_3 = "3minute"
 
@@ -202,3 +206,57 @@ def test_nearest_option_expiry_and_ltp() -> None:
     assert md.ltp(["NIFTY26OCTFUT", "NIFTY26O1923000CE"]) == {
         "NIFTY26OCTFUT": 22998.5, "NIFTY26O1923000CE": 113.05,
     }
+
+
+def test_december_survives_groww_future_year_rejection() -> None:
+    """Groww rejects get_expiries(year=next). The bot must keep December weeklies."""
+    client = FakeClient()
+    clock = FixedClock(at(10, 0, date(2026, 12, 1)))
+    md = GrowwMarketData(client, InstrumentConfig(), clock)
+
+    def get_expiries(**kw: Any) -> dict[str, Any]:
+        year, month = kw["year"], kw["month"]
+        if year > 2026:
+            raise FutureYearError("Year cannot be in the future")
+        if (year, month) == (2026, 12):
+            return {"expiries": ["2026-12-01", "2026-12-08", "2026-12-15", "2026-12-29"]}
+        return {"expiries": []}
+
+    client.get_expiries = get_expiries  # type: ignore[method-assign]
+    assert md.nearest_option_expiry(date(2026, 12, 1)) == date(2026, 12, 8)
+
+
+def test_december_uses_instrument_expiries_when_api_year_is_rejected() -> None:
+    """January weeklies still appear from the instruments dump when year=2027 is rejected."""
+    client = FakeClient()
+    clock = FixedClock(at(10, 0, date(2026, 12, 28)))
+    md = GrowwMarketData(client, InstrumentConfig(), clock)
+
+    def get_expiries(**kw: Any) -> dict[str, Any]:
+        if kw["year"] > 2026:
+            raise FutureYearError("Year cannot be in the future")
+        if (kw["year"], kw["month"]) == (2026, 12):
+            return {"expiries": ["2026-12-29"]}
+        return {"expiries": []}
+
+    def instruments() -> pd.DataFrame:
+        return pd.DataFrame(
+            ROWS
+            + [
+                {
+                    "underlying_symbol": "NIFTY",
+                    "instrument_type": "CE",
+                    "expiry_date": "2027-01-05",
+                    "trading_symbol": "NIFTY27JAN23000CE",
+                    "groww_symbol": "g",
+                    "exchange_token": "2",
+                    "lot_size": "65",
+                    "tick_size": "0.05",
+                    "strike_price": "23000",
+                }
+            ]
+        )
+
+    client.get_expiries = get_expiries  # type: ignore[method-assign]
+    client.get_all_instruments = instruments  # type: ignore[method-assign]
+    assert md.nearest_option_expiry(date(2026, 12, 29)) == date(2027, 1, 5)

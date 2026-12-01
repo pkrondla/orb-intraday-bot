@@ -14,7 +14,7 @@ from orb_intraday_bot.core.errors import DataUnavailableError
 from orb_intraday_bot.core.models import Candle
 from orb_intraday_bot.data.calendar import is_trading_day, load_holidays
 from orb_intraday_bot.data.candles import parse_candle_rows, parse_timestamp
-from orb_intraday_bot.data.contract import FuturesContract, select_futures_contract
+from orb_intraday_bot.data.contract import FuturesContract, parse_date, select_futures_contract
 from orb_intraday_bot.data.expiries import choose_option_expiry, collect_expiries
 from orb_intraday_bot.indicators.pivots import (
     CLOSE_CANDLE,
@@ -256,18 +256,49 @@ class GrowwMarketData:
         return out
 
     # -- expiries ------------------------------------------------------------------------
+    def _option_expiries_from_instruments(self) -> set[date]:
+        """Listed CE/PE expiries from the instruments dump.
+
+        Used when Groww's get_expiries rejects the next calendar year in December
+        (`Year cannot be in the future`) but January contracts are already listed.
+        """
+        found: set[date] = set()
+        for row in self._underlying_rows():
+            if str(row.get("instrument_type", "")).upper() not in {"CE", "PE"}:
+                continue
+            raw = row.get("expiry_date")
+            if raw is None:
+                continue
+            found.add(parse_date(raw))
+        return found
+
     def option_expiries(self, today: date | None = None) -> list[date]:
         today = today or self._clock.now().date()
 
         def fetch(year: int, month: int) -> Any:
-            return self._client.get_expiries(
-                exchange=self._inst.exchange,
-                underlying_symbol=self._inst.underlying,
-                year=year,
-                month=month,
-            )
+            try:
+                return self._client.get_expiries(
+                    exchange=self._inst.exchange,
+                    underlying_symbol=self._inst.underlying,
+                    year=year,
+                    month=month,
+                )
+            except Exception as exc:
+                # December asks for January of next year; Groww rejects that year until
+                # it opens the calendar. Keep going on the current month (and instruments).
+                if year > today.year and "year cannot be in the future" in str(exc).lower():
+                    log.warning(
+                        "Groww rejects get_expiries(%s, %02d): %s; "
+                        "using current-month API expiries plus instruments",
+                        year,
+                        month,
+                        exc,
+                    )
+                    return {"expiries": []}
+                raise
 
-        return collect_expiries(fetch, today)
+        found = set(collect_expiries(fetch, today)) | self._option_expiries_from_instruments()
+        return sorted(found)
 
     def nearest_option_expiry(self, today: date | None = None) -> date:
         today = today or self._clock.now().date()
