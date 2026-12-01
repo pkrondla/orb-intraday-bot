@@ -6,22 +6,29 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
-### Fixed
-- December no longer stops the bot with Groww's `Year cannot be in the future`
-  when `get_expiries` is asked for January of the next calendar year. The next-
-  year call is skipped when Groww rejects it, and listed CE/PE expiries from the
-  instruments dump fill the gap so late-December weeklies still resolve.
+## [0.32.0] - 2026-12-01
 
 ### Changed
 - Neutral zone no longer hard-blocks aggressive entries (Case 1/2, consolidation).
   Those trades use T1 at 1R and the normal T2 runner (capped at R1/S1), with
   normal risk-based lot sizing. Reverse-retest and other standard entries are
   unchanged.
+- Golden replay: 545 signals unchanged. Trades 215 → 244. Fill-points 625.7 →
+  2002.3, charges 25075.11 → 24688.13. 30 sessions move. Neutral-zone trades
+  91 → 123 (Case 1 34 → 87, Case 2 13 → 23). T1 exits 31 → 59, T2 5 → 16,
+  hard stops 89 → 96, R-ladder 22 → 19, EOD 23 → 31. Lot-weighted futures
+  points -1079.5 → 905.6.
 - Live fill accounting prefers Groww `average_fill_price` for entry and exit P&L
   (and therefore the daily-loss switch). After a fill that still shows avg 0, the
   venue keeps polling for the real VWAP before booking. A FILLED order whose avg
   was only a limit/trigger fallback is upgraded when the broker average appears.
   Flat-at-broker exits use the stop/exit order average, not option LTP.
+
+### Fixed
+- December no longer stops the bot with Groww's `Year cannot be in the future`
+  when `get_expiries` is asked for January of the next calendar year. The next-
+  year call is skipped when Groww rejects it, and listed CE/PE expiries from the
+  instruments dump fill the gap so late-December weeklies still resolve.
 
 ### Added
 - `orb-bot export` and Telegram `/export` send one CSV of every recorded signal
