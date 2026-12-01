@@ -4,7 +4,7 @@ Per candle, for each candidate signal (from `SetupDetector`):
 
 1. one trade per sign: skipped if its `sign_id` was already traded (a blocked signal does not use
    up its sign, so the standard trigger of the same sign can still come later)
-2. zone filter (hard rules)
+2. zone filter (no hard bans today; neutral aggressive setups use T1 at 1R)
 3. stop plan and target plan (rejects signals with no room, a bad stop level, no pivots,
    or a T1 closer than that trade's 1R)
 4. arbitration among the survivors, highest priority first:

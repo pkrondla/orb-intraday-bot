@@ -77,7 +77,7 @@ All setups below are mirrored for the short side. "Swing" means the pullback hig
   - More participants are trapped, there is no reverse retest, and momentum is higher.
 - **Entry (both cases):** an aggressive entry at the close of the candle that closes back inside the OR. Short for a bull trap, long for a bear trap.
 - **Stop:** the standard 35 points.
-- **Neutral zone:** aggressive trades are not allowed there. These trades wait for the confirmation entry in 3.3 or 3.4 instead.
+- **Neutral zone:** Case 1/2 are still taken. "No aggressive trading" means a short first target: **T1 at 1R**, with the normal **T2** runner (capped at R1/S1) and normal lot sizing. The reverse-retest confirmation (3.3 / 3.4) remains available on the same sign if the aggressive entry was not taken.
 
 ### 3.6 Additional Whipsaws
 
@@ -130,7 +130,7 @@ Two or more setups in the same direction mark a trending day.
 
 | Zone | Rule |
 |---|---|
-| R1 to P to S1 (neutral) | No aggressive trades (Case 1/2, consolidation). Standard entries are allowed. When the notes name a target, that target is used. Otherwise **T1** is the nearest pivot still inside the zone (P, else R1 / S1), at least 10 points away, and R2 / S2 are not aims. |
+| R1 to P to S1 (neutral) | Aggressive entries (Case 1/2, consolidation) are allowed with **T1 at 1R** and the normal **T2** runner (capped at R1/S1); lots follow the risk budget. Other setups: when the notes name a target, that target is used; otherwise **T1** is the nearest pivot still inside the zone (P, else R1 / S1), at least 10 points away, and R2 / S2 are not aims. |
 | Above R1 | Bullish bias (shown on the report). Longs and shorts are both allowed; entries still come from the OR rules, not from a pivot bounce. |
 | R1 to R2 | Standard bullish area. Aggressive entries are allowed. |
 | Below S1 | Bearish bias (shown on the report). Longs and shorts are both allowed; entries still come from the OR rules. |
@@ -292,12 +292,12 @@ These are intentional, because the notes win:
    - **Touch stops (traps, structure, fake breaks)** still use the level when it is closer than 35 points, as in section 5, so their stop and lot sizing use the same distance.
    - **T1:** from the setup's target reference (section 5 table), except in the neutral zone (below) and for 2HH/3HH/2LL/3LL (section 5: nearest line at least 35 points in front, T2 the next pivot). 1 lot closes the whole position; 2+ lots leave a one-lot runner for T2. A trade entered below R2 has T1 at R2. A trade on a broken R2, or entered beyond R2, has T1 at the next pivot in front. When that pivot is closer than 1R (the 35-point hard stop), T1 is the pivot after it. R4 still caps a long and S4 a short. Entry beyond R4 (S4) is rejected. A target closer than 10 points is rejected. After the plan, a T1 closer than that trade's hard stop (its 1R) is skipped. Exactly 1R is taken. 1R is the futures stop distance, 35 points or the nearer touch level, not the option-rupee ratio. T1 also fires `t2_proximity_points` in front of the level (default 3).
    - **T2:** T1 ± OR-range, or the nearer pivot beyond T1, capped at R4/S4 (R5/S5 when T1 is already R4/S4). No room → T2 = T1.
-   - **Neutral-zone T1:** when the notes name no target, the nearest pivot still inside R1–S1 (P, else R1 / S1), at least 10 points away. R2/S2 are not aims. A 3LL long at 22546.4 with ORH 22575 / P 22621 / R2 23037 becomes T1 22621 (P). Neutral T2 is capped at R1/S1. A notes target is kept in this zone: a bear trap long stays on ORH.
-   - **Consolidation T1:** the nearer of the OR-range projection and the nearest pivot at least 10 points away.
+   - **Neutral-zone T1:** when the notes name no target, the nearest pivot still inside R1–S1 (P, else R1 / S1), at least 10 points away. R2/S2 are not aims. A 3LL long at 22546.4 with ORH 22575 / P 22621 / R2 23037 becomes T1 22621 (P). Neutral T2 is capped at R1/S1. A notes target is kept in this zone: a bear trap long stays on ORH. **Aggressive** entries (Case 1/2, consolidation) use T1 at 1R (the hard stop) and the normal T2 runner capped at R1/S1; lots are not specially capped.
+   - **Consolidation T1:** outside neutral, the nearer of the OR-range projection and the nearest pivot at least 10 points away. In neutral, the aggressive 1R rule above applies.
    - **Trap T1** is the opposite OR, capped at R2/S2. ORL ≈ S2 or ORH ≈ R2 (within 10 points) is one magnet. Case 1/2 do not use that OR level; the notes do not name their target, so T1 is the pivot.
    - **Broker crash net:** Groww's CE/PE trigger is `fill − 35 × max(|delta|, 1.0) − 10` option points, never tighter than the plan SL. 29 Oct 2026: a 2LL long's 35 × 0.47 net filled at −19.5 futures points. All strategy exits fire on futures.
-   - **Zone filter:** pivots are reference. Longs below S1 and shorts above R1 are taken. The only hard block is aggressive entries (Case 1/2, consolidation) in the neutral zone. The zone is read from the signal candle's close. Without previous-session pivots, the zone is neutral and pivot targets fail.
-   - **One trade per sign.** A signal blocked by the zone filter does not use up its sign, so the standard trigger of the same sign can still be taken.
+   - **Zone filter:** pivots are reference. Longs below S1 and shorts above R1 are taken. There is no hard setup ban in neutral; aggressive entries use T1 at 1R instead. The zone is read from the signal candle's close. Without previous-session pivots, the zone is neutral and pivot targets fail.
+   - **One trade per sign.** A signal rejected before acceptance does not use up its sign, so the standard trigger of the same sign can still be taken.
    - **Priority on the same candle** (assumption, `arbiter.priority`): ORB, R2/S2 breakout, trap confirmation, Case 1, Case 2, consolidation, additional whipsaw, fake break, 2LL/3LL/2HH/3HH. A lower-priority signal in the opposite direction on the same candle is dropped.
    - **Opposite open position** blocks a new trade (assumption, `arbiter.allow_opposite_positions`). A confirmed ORB is the exception: it closes an open Case 1 or Case 2 on that same level in the opposite direction, at the confirmation candle's close, and is then taken. The earlier sign does not close the fade. The fade stays open when the ORB would be rejected for any other reason, or when the sale fails.
    - **Caps** (assumptions): 6 trades per day, 2 of them from 2LL/3LL/2HH/3HH, 5 open positions.

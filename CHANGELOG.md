@@ -7,6 +7,10 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 ## [Unreleased]
 
 ### Changed
+- Neutral zone no longer hard-blocks aggressive entries (Case 1/2, consolidation).
+  Those trades use T1 at 1R and the normal T2 runner (capped at R1/S1), with
+  normal risk-based lot sizing. Reverse-retest and other standard entries are
+  unchanged.
 - Live fill accounting prefers Groww `average_fill_price` for entry and exit P&L
   (and therefore the daily-loss switch). After a fill that still shows avg 0, the
   venue keeps polling for the real VWAP before booking. A FILLED order whose avg

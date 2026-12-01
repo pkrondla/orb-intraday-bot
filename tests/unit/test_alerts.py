@@ -309,15 +309,15 @@ def test_blocked_signals_are_alerted_opened_is_not_duplicated() -> None:
     report.outcomes = [
         SignalOutcome(
             sig, "rejected",
-            "neutral zone (R1 to S1): no aggressive entries, wait for the standard trigger",
-            "zone",
+            "plan failed: T1 under 1R",
+            "plan",
         ),
         SignalOutcome(sig, "skipped", "already rejected earlier"),
     ]
     Alerts(notes).candle(report)
     assert notes.messages == [
-        "09:33 BLOCKED ORB_BREAKOUT ORH LONG @ 22810.0 [NEUTRAL · no trend] [zone] "
-        "neutral zone (R1 to S1): no aggressive entries, wait for the standard trigger"
+        "09:33 BLOCKED ORB_BREAKOUT ORH LONG @ 22810.0 [NEUTRAL · no trend] [plan] "
+        "plan failed: T1 under 1R"
     ]
 
 

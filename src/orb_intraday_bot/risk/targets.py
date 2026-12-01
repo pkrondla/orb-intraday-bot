@@ -28,9 +28,11 @@ T1 is the pivot after it. R4 (S4) still closes the trade, so T1 is never beyond 
 An entry beyond R4 (S4) has no room and is rejected. The runner may go past R2/S2
 because T1 already booked the target.
 
-Neutral zone (R1 to S1): a setup whose notes name a target keeps that target. The others
-take the nearest pivot still inside the zone (P, else R1 / S1). R2 / S2 are not aims
-for those pivot targets.
+Neutral zone (R1 to S1): a setup whose notes name a target keeps that target.
+**Aggressive** entries (Case 1/2, consolidation) use T1 at 1R (the hard stop) and the
+same T2 runner as other setups (capped at R1/S1). Other setups with no notes target
+take the nearest in-zone pivot (P, else R1 / S1); R2 / S2 are not aims for those.
+Lot sizing is unchanged (risk budget).
 
 Both levels fire when the futures extreme comes within `t2_proximity_points` (default 3).
 
@@ -81,6 +83,9 @@ def plan_targets(
     _ = t1_max_points  # retired: T1 is the notes target, not a pulled-in scalp
     if signal.setup is Setup.STRUCTURE_WHIPSAW:
         return _structure_targets(signal, pivots, orh, orl, stops)
+    # Neutral aggressive: T1 = 1R, T2 from the normal runner (capped at R1/S1).
+    if zone is Zone.NEUTRAL and signal.aggressive:
+        return _aggressive_neutral_targets(signal, pivots, orh, orl, stops)
     if zone is Zone.NEUTRAL and signal.setup not in _NOTES_TARGET_SETUPS:
         t1_plan = _neutral_t1(signal, pivots, stops)
         return _attach_runner(
@@ -265,6 +270,26 @@ def _opening_range_side(
     if orh is not None and orl is not None:
         return "inside"
     return "unknown"
+
+
+def _aggressive_neutral_targets(
+    signal: SetupSignal,
+    pivots: Pivots | None,
+    orh: float | None,
+    orl: float | None,
+    stops: StopsConfig,
+) -> TargetPlan:
+    """Case 1/2 and consolidation in neutral: T1 at 1R, then the normal T2 runner."""
+    long = signal.direction is Direction.LONG
+    d = 1.0 if long else -1.0
+    entry = signal.entry_price
+    one_r = stops.hard_stop_points
+    t1 = entry + d * one_r
+    return _attach_runner(
+        entry=entry, t1=t1, t1_label=f"1R ({one_r:g} pts)",
+        long=long, floor=stops.min_stop_points, orh=orh, orl=orl, pivots=pivots,
+        setup=signal.setup, zone=Zone.NEUTRAL,
+    )
 
 
 def _neutral_t1(

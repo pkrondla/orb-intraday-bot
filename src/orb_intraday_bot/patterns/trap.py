@@ -3,7 +3,7 @@
 Bull trap (failed ORH breakout, trade is SHORT; the bear trap is the exact mirror):
 
 1. Sign candle: closes back below ORH. An aggressive follow-up entry (Case 1 or Case 2) is offered
-   immediately at that close. The zone filter decides in Phase 5 whether it may be taken.
+   immediately at that close. In the neutral zone Phase 5 sets T1 at 1R with the normal T2 runner.
 2. Reverse retest: the next green candle is the pullback candle. It does not have to touch ORH.
    The most recent green candle is used as the pullback if several come in a row.
 3. Entry: price breaks the low of the pullback candle. Entry is that low (or the candle's open if

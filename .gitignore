@@ -88,3 +88,4 @@ htmlcov/
 /data/
 .env.*
 !.env.example
+.~lock.aj-intraday-setup-notes.docx#

@@ -449,22 +449,20 @@ def test_risk_budget_and_lots() -> None:
 
 # ---- zone filter ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
-    ("zone", "direction", "aggressive", "blocked"),
+    ("zone", "direction", "aggressive"),
     [
-        (Zone.BULLISH, Direction.SHORT, False, False),
-        (Zone.BULLISH, Direction.LONG, False, False),
-        (Zone.BULLISH, Direction.LONG, True, False),
-        (Zone.BEARISH, Direction.LONG, False, False),
-        (Zone.BEARISH, Direction.SHORT, True, False),
-        (Zone.NEUTRAL, Direction.LONG, True, True),
-        (Zone.NEUTRAL, Direction.SHORT, True, True),
-        (Zone.NEUTRAL, Direction.LONG, False, False),
-        (Zone.NEUTRAL, Direction.SHORT, False, False),
+        (Zone.BULLISH, Direction.SHORT, False),
+        (Zone.BULLISH, Direction.LONG, True),
+        (Zone.BEARISH, Direction.LONG, False),
+        (Zone.BEARISH, Direction.SHORT, True),
+        (Zone.NEUTRAL, Direction.LONG, True),
+        (Zone.NEUTRAL, Direction.SHORT, True),
+        (Zone.NEUTRAL, Direction.LONG, False),
+        (Zone.NEUTRAL, Direction.SHORT, False),
     ],
 )
-def test_zone_rules(zone: Zone, direction: Direction, aggressive: bool, blocked: bool) -> None:
-    reason = zone_block_reason(make(direction=direction, aggressive=aggressive), zone)
-    assert (reason is not None) is blocked
+def test_zone_rules_never_hard_block(zone: Zone, direction: Direction, aggressive: bool) -> None:
+    assert zone_block_reason(make(direction=direction, aggressive=aggressive), zone) is None
 
 
 # ---- signal engine -------------------------------------------------------------------------
@@ -533,19 +531,44 @@ def test_engine_takes_a_long_below_s1() -> None:
     assert res.accepted[0].signal.direction is Direction.LONG
 
 
-def test_blocked_aggressive_signal_does_not_use_up_its_sign() -> None:
-    eng = engine()
-    aggressive = make(setup=Setup.FOLLOWUP_CASE_1, entry=100, stop_level=None, stop_on="none",
-                      aggressive=True, sign="trap1", target_ref="R2", level_name="ORH",
-                      direction=Direction.LONG)
-    standard = make(setup=Setup.TRAP_REVERSE_RETEST, entry=100, stop_level=90, stop_on="touch",
-                    sign="trap1", target_ref="R2", direction=Direction.LONG)
-    first = eng.evaluate(bar(100), [aggressive], None, None)         # neutral zone
-    assert first.accepted == [] and first.rejected[0].stage == "zone"
-    second = eng.evaluate(bar(100), [standard], None, None)
-    assert len(second.accepted) == 1
-    again = eng.evaluate(bar(100), [standard], None, None)
-    assert again.rejected[0].stage == "duplicate"
+def test_neutral_aggressive_uses_1r_and_its_sign() -> None:
+    eng = engine(pivots=GAP)
+    aggressive = make(
+        setup=Setup.FOLLOWUP_CASE_1, entry=60, stop_level=None, stop_on="none",
+        aggressive=True, sign="trap1", target_ref="ORH", level_name="ORH",
+        direction=Direction.LONG,
+    )
+    standard = make(
+        setup=Setup.TRAP_REVERSE_RETEST, entry=60, stop_level=40, stop_on="touch",
+        sign="trap1", target_ref="ORH", direction=Direction.LONG,
+    )
+    first = eng.evaluate(bar(60), [aggressive], 110, 20)
+    assert first.zone is Zone.NEUTRAL and len(first.accepted) == 1
+    trade = first.accepted[0]
+    assert trade.targets.t1 == pytest.approx(95)          # 60 + 35 (1R)
+    assert trade.targets.t1_basis == "1R (35 pts)"
+    assert trade.targets.t2_points >= trade.targets.t1_points
+    second = eng.evaluate(bar(60), [standard], 110, 20)
+    assert second.accepted == [] and second.rejected[0].stage == "duplicate"
+
+
+def test_neutral_aggressive_t1_is_1r_with_normal_runner() -> None:
+    sig = make(
+        setup=Setup.FOLLOWUP_CASE_1, entry=60, stop_level=None, stop_on="none",
+        aggressive=True, target_ref="ORH", direction=Direction.LONG,
+    )
+    plan = plan_targets(sig, GAP, 110, 20, STOPS, zone=Zone.NEUTRAL)
+    assert plan.t1 == pytest.approx(95) and plan.t1_points == pytest.approx(35)
+    # Runner may extend toward R1 within the zone (OR-range 90 pts from ORH-ORL).
+    assert plan.t2 >= plan.t1
+    consol = make(
+        setup=Setup.CONSOLIDATION_BREAKOUT, entry=60, stop_level=None, stop_on="none",
+        aggressive=True, target_ref="OR_PROJECTION_OR_PIVOT", target_price=90,
+        direction=Direction.LONG,
+    )
+    cplan = plan_targets(consol, GAP, 110, 20, STOPS, zone=Zone.NEUTRAL)
+    assert cplan.t1 == pytest.approx(95) and cplan.t1_basis == "1R (35 pts)"
+    assert cplan.t2 >= cplan.t1
 
 
 def test_one_trade_per_sign_id() -> None:

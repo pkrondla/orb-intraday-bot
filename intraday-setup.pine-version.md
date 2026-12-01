@@ -188,8 +188,8 @@ S4 = Previous Low - 3 × (Previous High - Pivot)
 ### Market Zones and Trading Rules - ✅ IMPLEMENTED
 
 #### Neutral Zone (R1 - P - S1) - ✅ IMPLEMENTED
-- **Rule**: No aggressive trading in neutral zone
-- **Approach**: Scalp and run mode based on OR setup only
+- **Rule**: No aggressive trading in neutral zone (T1 at 1R + normal T2, not a setup ban)
+- **Approach**: Case 1/2 and consolidation allowed in neutral with T1 at 1R; lots follow risk budget
 - **Visual**: Zone highlighting between R1 and S1
 
 #### Bullish Zone (Above R1) - ✅ IMPLEMENTED
