@@ -135,7 +135,7 @@ def test_opened_telegram_card_has_time_buy_sl_target_and_rr() -> None:
     card = next(m for m in notes.messages if "<b>BUY</b>" in m)
     pos = opened.position
     assert "IST" in card and "OPENED" in card
-    assert "<b>SL</b>" in card and "<b>T1</b>" in card and "<b>T2</b>" not in card
+    assert "<b>SL</b>" in card and "<b>T1</b>" in card
     assert "R:R" in card and "1 :" in card
     buy_block = card.split("<b>SL</b>", 1)[0]
     assert f"fut <code>{pos.futures_entry:.1f}</code>" in buy_block
@@ -147,7 +147,10 @@ def test_opened_telegram_card_has_time_buy_sl_target_and_rr() -> None:
     assert f"reward Rs {t1_reward:,.0f}" in card
     assert f"risk Rs {_stop_risk_inr(pos):,.0f}" in card
     if abs(pos.t2_hit_level - pos.t1) >= 1e-6:
+        assert "<b>T2</b>" in card
         assert f"trigger <code>{pos.t2_hit_level:.1f}</code>" in card
+    else:
+        assert "<b>T2</b>" not in card
     trade = opened.trade
     assert trade is not None
     assert sl_level_name(trade) in card

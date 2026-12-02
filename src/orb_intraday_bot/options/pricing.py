@@ -57,7 +57,7 @@ class OptionPlan:
     sl_points: float                # option points from entry to the trade stop
     lots: int
     quantity: int
-    t1_book_lots: int               # lots closed at T1 (all but one runner when T2 exists)
+    t1_book_lots: int               # lots closed at T1 (80% by default; rest run to T2)
     risk_budget_inr: float
     risk_at_stop_inr: float         # loss if the trade is stopped out (the real stop)
     sized_risk_inr: float           # the loss the lot count was sized for (level distance)
@@ -100,15 +100,16 @@ def safety_net_option_stop(
     return max(tick, round_to_tick(min(planned_sl, from_fill), tick))
 
 
-def book_lots_at_t1(lots: int, fraction: float | None = None) -> int:
-    """Lots closed at T1. One lot: all of them. Two or more: one runner left for T2.
+def book_lots_at_t1(lots: int, fraction: float | None = 0.8) -> int:
+    """Lots closed at T1. One lot: all of them. Two or more: `fraction` at T1 (default 80%).
 
-    `fraction` is ignored (retired 50% book). Kept so existing callers still type-check.
+    Always leaves at least one runner when lots >= 2, and always books at least one at T1.
     """
-    _ = fraction
     if lots <= 1:
         return lots
-    return lots - 1
+    frac = 0.8 if fraction is None else fraction
+    booked = int(round(lots * frac))
+    return min(lots - 1, max(1, booked))
 
 
 def plan_option_trade(
@@ -188,7 +189,10 @@ def plan_option_trade(
         sl_points=sl_points,
         lots=lots,
         quantity=quantity,
-        t1_book_lots=lots if single_target else book_lots_at_t1(lots),
+        t1_book_lots=(
+            lots if single_target
+            else book_lots_at_t1(lots, config.targets.t1_book_fraction)
+        ),
         risk_budget_inr=budget,
         risk_at_stop_inr=round(sl_points * quantity, 2),
         sized_risk_inr=round(sizing_points * quantity, 2),

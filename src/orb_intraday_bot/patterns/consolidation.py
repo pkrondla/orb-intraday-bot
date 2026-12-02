@@ -119,7 +119,7 @@ class ConsolidationMachine:
             stop_on="none",
             target_ref="OR_PROJECTION_OR_PIVOT",
             target_price=projection,
-            aggressive=True,        # direct entry; neutral zone uses T1 at 1R + normal T2
+            aggressive=True,        # direct entry; neutral zone uses T1 at 1.25R scalp & run
             note=f"{len(self.touches)} rejections over "
                  f"{int((candle.start - self.touches[0]).total_seconds() // 60)} min",
         )

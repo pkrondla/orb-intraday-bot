@@ -336,7 +336,8 @@ def test_outlay_above_capital_is_rejected() -> None:
 
 
 def test_book_lots_at_t1() -> None:
-    assert [book_lots_at_t1(n) for n in (0, 1, 2, 3, 4, 5, 11)] == [0, 1, 1, 2, 3, 4, 10]
+    # 80% at T1, always leave a runner when lots >= 2.
+    assert [book_lots_at_t1(n) for n in (0, 1, 2, 3, 4, 5, 11)] == [0, 1, 1, 2, 3, 4, 9]
 
 
 def test_safety_net_does_not_tighten_after_a_worse_fill() -> None:

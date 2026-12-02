@@ -4,9 +4,8 @@ Per candle, for each candidate signal (from `SetupDetector`):
 
 1. one trade per sign: skipped if its `sign_id` was already traded (a blocked signal does not use
    up its sign, so the standard trigger of the same sign can still come later)
-2. zone filter (no hard bans today; neutral aggressive setups use T1 at 1R)
-3. stop plan and target plan (rejects signals with no room, a bad stop level, no pivots,
-   or a T1 closer than that trade's 1R)
+2. zone filter from the session OR location (bullish: no shorts; bearish: no longs)
+3. stop plan and target plan (zone-based T1/T2; rejects signals with no room or a bad stop)
 4. arbitration among the survivors, highest priority first:
    - a lower-priority signal in the opposite direction on the same candle is dropped
    - an open position in the opposite direction blocks a new trade (unless allowed by config)
@@ -29,7 +28,7 @@ from orb_intraday_bot.core.models import Candle, Direction, Zone
 from orb_intraday_bot.core.signals import Setup, SetupSignal
 from orb_intraday_bot.engine.zone_filter import zone_block_reason
 from orb_intraday_bot.indicators.pivots import Pivots
-from orb_intraday_bot.indicators.zones import classify_zone
+from orb_intraday_bot.indicators.zones import classify_zone_from_or
 from orb_intraday_bot.risk.sizing import risk_budget_inr
 from orb_intraday_bot.risk.stops import PlanError, StopPlan, plan_stop
 from orb_intraday_bot.risk.targets import TargetPlan, plan_targets
@@ -62,14 +61,21 @@ class SignalEngine:
     def __init__(self, config: StrategyConfig, pivots: Pivots | None) -> None:
         self._cfg = config
         self._pivots = pivots
+        self._session_zone: Zone | None = None
         self.taken_signs: set[str] = set()
         self.trades_today = 0
         self.structure_trades_today = 0
 
-    def zone_for(self, price: float) -> Zone:
+    def zone_for(self, orh: float | None = None, orl: float | None = None) -> Zone:
+        """Session zone from OR location. Locked once ORH and ORL are both set."""
         if self._pivots is None:
             return Zone.NEUTRAL
-        return classify_zone(price, self._pivots)
+        if self._session_zone is not None:
+            return self._session_zone
+        if orh is None or orl is None:
+            return Zone.NEUTRAL
+        self._session_zone = classify_zone_from_or(orh, orl, self._pivots)
+        return self._session_zone
 
     def evaluate(
         self,
@@ -79,7 +85,8 @@ class SignalEngine:
         orl: float | None,
         open_directions: Sequence[Direction] = (),
     ) -> EngineResult:
-        zone = self.zone_for(candle.close)
+        _ = candle
+        zone = self.zone_for(orh, orl)
         result = EngineResult(zone=zone, accepted=[], rejected=[])
         survivors: list[PlannedTrade] = []
         self._plan(signals, orh, orl, result, survivors)
@@ -95,7 +102,8 @@ class SignalEngine:
         open_directions: Sequence[Direction] = (),
     ) -> list[SetupSignal]:
         """Signals `evaluate` would accept. Does not use up signs or daily counters."""
-        zone = self.zone_for(candle.close)
+        _ = candle
+        zone = self.zone_for(orh, orl)
         result = EngineResult(zone=zone, accepted=[], rejected=[])
         survivors: list[PlannedTrade] = []
         self._plan(signals, orh, orl, result, survivors)
@@ -135,15 +143,10 @@ class SignalEngine:
                     sig, self._pivots, orh, orl, self._cfg.stops,
                     self._cfg.targets.t1_max_distance_points,
                     zone=zone,
+                    one_r=stop.stop_points,
                 )
             except PlanError as exc:
                 result.rejected.append(Rejection(sig, "plan", str(exc)))
-                continue
-            if targets.t1_points + 1e-9 < stop.stop_points:
-                result.rejected.append(Rejection(
-                    sig, "plan",
-                    f"T1 is {targets.t1_points:.1f} pts, under 1R of {stop.stop_points:.1f}",
-                ))
                 continue
             survivors.append(
                 PlannedTrade(sig, zone, stop, targets, risk_budget_inr(self._cfg.sizing))

@@ -77,7 +77,7 @@ All setups below are mirrored for the short side. "Swing" means the pullback hig
   - More participants are trapped, there is no reverse retest, and momentum is higher.
 - **Entry (both cases):** an aggressive entry at the close of the candle that closes back inside the OR. Short for a bull trap, long for a bear trap.
 - **Stop:** the standard 35 points.
-- **Neutral zone:** Case 1/2 are still taken. "No aggressive trading" means a short first target: **T1 at 1R**, with the normal **T2** runner (capped at R1/S1) and normal lot sizing. The reverse-retest confirmation (3.3 / 3.4) remains available on the same sign if the aggressive entry was not taken.
+- **Neutral zone:** Case 1/2 are still taken. Every setup in neutral uses scalp-and-run targets (**T1 = 1.25R**, **T2** = nearest of ORL/ORH/P/S1/R1 beyond T1). The reverse-retest confirmation (3.3 / 3.4) remains available on the same sign if the aggressive entry was not taken.
 
 ### 3.6 Additional Whipsaws
 
@@ -126,23 +126,18 @@ Two or more setups in the same direction mark a trending day.
     - H and L come from the daily bar, which includes the pre-open trade (so L can be below every 3-minute candle).
     - C is the exchange's closing price, not the last candle's close. Source, best first: the exchange's previous close from the live quote (only at the morning start); the volume-weighted average of the 1-minute closes from 15:00 to 15:40; the last 3-minute candle. The run banner shows which was used.
     - The live run saves each morning's values to `data/history/<symbol>.levels.json`; replay, sweep and reconcile read them. A replay of a day the bot did not run uses the VWAP close, which is within a few paise of the exchange's number on the day checked, but is not guaranteed exact.
-- Pivots are for reference. Entries and exits come from the OR rules.
+- Pivots are for reference. Entries still come from the OR rules. The **session zone** is taken from **OR location** vs R1/S1 once ORH and ORL are both fixed, and it does not change for the rest of the day.
 
-| Zone | Rule |
-|---|---|
-| R1 to P to S1 (neutral) | Aggressive entries (Case 1/2, consolidation) are allowed with **T1 at 1R** and the normal **T2** runner (capped at R1/S1); lots follow the risk budget. Other setups: when the notes name a target, that target is used; otherwise **T1** is the nearest pivot still inside the zone (P, else R1 / S1), at least 10 points away, and R2 / S2 are not aims. |
-| Above R1 | Bullish bias (shown on the report). Longs and shorts are both allowed; entries still come from the OR rules, not from a pivot bounce. |
-| R1 to R2 | Standard bullish area. Aggressive entries are allowed. |
-| Below S1 | Bearish bias (shown on the report). Longs and shorts are both allowed; entries still come from the OR rules. |
-| S1 to S2 | Standard bearish area. Aggressive entries are allowed. |
+| OR location | Zone | Filter |
+|---|---|---|
+| Whole OR above R1, or majority of OR height above R1 | **Bullish** | **No shorts** |
+| Whole OR below S1, or majority of OR height below S1 | **Bearish** | **No longs** |
+| Everything else (incl. OR inside R1–S1, or a 50% straddle) | **Neutral** | Both directions; all setups scalp & run |
 
 **R2 and S2**
 - They are strong resistance and support. Price rarely breaks them in one attempt, and there is a lot of consolidation and rejection there.
-- Touching R2 or S2 closes all positions in the matching direction. T1 also fires when the futures extreme comes within `targets.t2_proximity_points` (default 3) of that level, so a rejection a few points in front still books. The fill is at the band (or at R2/S2 / the open if price traded through).
-- If R2 is broken, price tends to go through R3 to R4. If S2 is broken, it goes through S3 to S4.
-- **R2 and S2 as OR levels:** a break of R2 is traded as an ORB long with R2 acting as ORH. A break of S2 is traded as an ORB short with S2 acting as ORL. The notes name R4 or S4 as the target. The bot's T1 is the next pivot in front of the fill. When that pivot is closer than 1R (the 35-point hard stop), T1 is the pivot after it. R4 or S4 still closes the position, so T1 is not set beyond them.
-- **R4 and S4:** close all positions.
-- **Do not trade** rejections or bounces from R2, R4, S2 and S4.
+- **R2 and S2 as OR levels:** a break of R2 is traded as an ORB long with R2 acting as ORH. A break of S2 is traded as an ORB short with S2 acting as ORL. Targets follow the zone rules in section 5 (bullish/bearish level sets).
+- **Do not trade** rejections or bounces from R2, R4, S2 and S4 (there is no separate fade setup).
 
 ## 5. Stops and Targets (Futures Points)
 
@@ -162,24 +157,17 @@ Two or more setups in the same direction mark a trending day.
 
 ### Target (T1) and runner (T2)
 
-The notes give one Target per setup. That is T1. T2 is a one-lot runner: **T1 ± OR-range (ORH − ORL), or the nearer pivot still beyond T1**. Capped at R4/S4 (R5/S5 when T1 is already R4/S4). Neutral-zone T2 is capped at R1/S1. If there is no room, T2 = T1.
+Targets follow the **session zone** (OR location). R is the trade's futures stop distance (usually 35).
 
-| Setup | T1 | T2 |
+| Zone | T1 | T2 |
 |---|---|---|
-| Bull trap short | ORL | T1 − OR-range, or nearer pivot |
-| Bear trap long | ORH | T1 + OR-range, or nearer pivot |
-| Case 1 / Case 2 | The notes name no target, so the pivot: S2 (short) or R2 (long), or the neutral-zone pivot | T1 ± OR-range, or nearer pivot |
-| Consolidation breakout | OR range projected from ORH or ORL, or the nearer pivot | T1 ± OR-range, or next nearer pivot |
-| ORB and the rest | R2 (long) or S2 (short). A broken R2 or S2: the next pivot, or the one after it when the next is inside 1R, capped at R4 or S4. | T1 ± OR-range, or nearer of R3/R4 (S3/S4) |
-| 2HH/3HH short above ORH, or below ORL | Nearest pivot at least 35 points in front | Next pivot beyond T1 |
-| 2LL/3LL long below ORL, or above ORH | Nearest pivot at least 35 points in front | Next pivot beyond T1 |
-| 2HH/3HH short inside OR | Nearest of ORL and the pivots below, at least 35 points away | Next pivot beyond T1 |
-| 2LL/3LL long inside OR | Nearest of ORH and the pivots above, at least 35 points away | Next pivot beyond T1 |
-| Neutral zone, when the notes name no target | Nearest pivot still inside R1–S1 (P, else R1 / S1) | T1 ± OR-range, or nearer in-zone pivot, capped at R1/S1 |
+| **Neutral** (every setup) | **1.25R** | Nearest of `{ORL, ORH, P, S1, R1}` beyond T1; else T2 = T1 |
+| **Bullish** (longs only) | Nearest of `{ORL, ORH, R2, R3, R4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
+| **Bearish** (shorts only) | Nearest of `{ORL, ORH, S2, S3, S4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
 
-T1 is capped by the mandatory exits in Section 4. ORL sitting on S2 (or ORH on R2) is one magnet. The runner may go past R2/S2 because T1 already booked the notes Target.
+**Booking:** **80% of lots at T1, 20% runner to T2** (`targets.t1_book_fraction`, default 0.8). One lot closes all at T1. Integer lots always leave at least one runner when lots ≥ 2.
 
-**T1 proximity [Assumption]:** T1 is reached when the bar's high (long) or low (short) comes within `targets.t2_proximity_points` of T1 (default 3, max 5, 0 = exact touch). R2/S2 often reject a few points in front of the print. The OPENED card still shows the chart level; the trigger is that many points in front. The buffer shrinks so T1 keeps at least 10 points of room from the entry. Fill at the band; if price tagged T1 or gapped through it, fill at T1 or the open. This does not start a new trade; a break of S2 is still a later `PIVOT_BREAKOUT` after close + retest + confirm.
+**T1 proximity [Assumption]:** T1 is reached when the bar's high (long) or low (short) comes within `targets.t2_proximity_points` of T1 (default 3, max 5, 0 = exact touch). The OPENED card still shows the chart level; the trigger is that many points in front. The buffer shrinks so T1 keeps at least 10 points of room from the entry. Fill at the band; if price tagged T1 or gapped through it, fill at T1 or the open.
 
 ## 6. Option Layer (CE and PE)
 
@@ -290,13 +278,10 @@ These are intentional, because the notes win:
 9. Phase 5 decisions (stops, targets, zone filter, arbiter):
    - **ORB / R2-S2 breakout stop (notes):** candle close back through the level, or a 35-point hard stop, whichever first. Lots are sized on 35. The trade is not skipped when the level is farther than 35 or closer than 10.
    - **Touch stops (traps, structure, fake breaks)** still use the level when it is closer than 35 points, as in section 5, so their stop and lot sizing use the same distance.
-   - **T1:** from the setup's target reference (section 5 table), except in the neutral zone (below) and for 2HH/3HH/2LL/3LL (section 5: nearest line at least 35 points in front, T2 the next pivot). 1 lot closes the whole position; 2+ lots leave a one-lot runner for T2. A trade entered below R2 has T1 at R2. A trade on a broken R2, or entered beyond R2, has T1 at the next pivot in front. When that pivot is closer than 1R (the 35-point hard stop), T1 is the pivot after it. R4 still caps a long and S4 a short. Entry beyond R4 (S4) is rejected. A target closer than 10 points is rejected. After the plan, a T1 closer than that trade's hard stop (its 1R) is skipped. Exactly 1R is taken. 1R is the futures stop distance, 35 points or the nearer touch level, not the option-rupee ratio. T1 also fires `t2_proximity_points` in front of the level (default 3).
-   - **T2:** T1 ± OR-range, or the nearer pivot beyond T1, capped at R4/S4 (R5/S5 when T1 is already R4/S4). No room → T2 = T1.
-   - **Neutral-zone T1:** when the notes name no target, the nearest pivot still inside R1–S1 (P, else R1 / S1), at least 10 points away. R2/S2 are not aims. A 3LL long at 22546.4 with ORH 22575 / P 22621 / R2 23037 becomes T1 22621 (P). Neutral T2 is capped at R1/S1. A notes target is kept in this zone: a bear trap long stays on ORH. **Aggressive** entries (Case 1/2, consolidation) use T1 at 1R (the hard stop) and the normal T2 runner capped at R1/S1; lots are not specially capped.
-   - **Consolidation T1:** outside neutral, the nearer of the OR-range projection and the nearest pivot at least 10 points away. In neutral, the aggressive 1R rule above applies.
-   - **Trap T1** is the opposite OR, capped at R2/S2. ORL ≈ S2 or ORH ≈ R2 (within 10 points) is one magnet. Case 1/2 do not use that OR level; the notes do not name their target, so T1 is the pivot.
+   - **T1 / T2:** by session zone (section 5). Neutral: T1 = 1.25R, T2 = nearest of ORL/ORH/P/S1/R1 beyond T1. Bullish: nearest of ORL/ORH/R2/R3/R4 at least 1R ahead, T2 = next. Bearish: nearest of ORL/ORH/S2/S3/S4 at least 1R ahead, T2 = next. No valid level → plan reject. 1R is the futures stop distance. T1 also fires `t2_proximity_points` in front (default 3).
+   - **Booking:** 80% of lots at T1, 20% runner to T2 (`targets.t1_book_fraction`). One lot closes all at T1.
    - **Broker crash net:** Groww's CE/PE trigger is `fill − 35 × max(|delta|, 1.0) − 10` option points, never tighter than the plan SL. 29 Oct 2026: a 2LL long's 35 × 0.47 net filled at −19.5 futures points. All strategy exits fire on futures.
-   - **Zone filter:** pivots are reference. Longs below S1 and shorts above R1 are taken. There is no hard setup ban in neutral; aggressive entries use T1 at 1R instead. The zone is read from the signal candle's close. Without previous-session pivots, the zone is neutral and pivot targets fail.
+   - **Zone filter:** session zone from OR location (section 4). Bullish → no shorts. Bearish → no longs. Neutral → both directions. Locked once OR is complete. Without previous-session pivots, the zone is neutral.
    - **One trade per sign.** A signal rejected before acceptance does not use up its sign, so the standard trigger of the same sign can still be taken.
    - **Priority on the same candle** (assumption, `arbiter.priority`): ORB, R2/S2 breakout, trap confirmation, Case 1, Case 2, consolidation, additional whipsaw, fake break, 2LL/3LL/2HH/3HH. A lower-priority signal in the opposite direction on the same candle is dropped.
    - **Opposite open position** blocks a new trade (assumption, `arbiter.allow_opposite_positions`). A confirmed ORB is the exception: it closes an open Case 1 or Case 2 on that same level in the opposite direction, at the confirmation candle's close, and is then taken. The earlier sign does not close the fade. The fade stays open when the ORB would be rejected for any other reason, or when the sale fails.
@@ -308,7 +293,7 @@ These are intentional, because the notes win:
    - **Entry price:** the chain LTP at signal time, with prices rounded to the 0.05 tick. Slippage and charges come in Phase 7.
    - **Lots:** `floor(budget / (option stop points x lot size))`, where the lot size comes from the instruments file. If one lot already risks more than the budget, the trade is rejected. A premium outlay above the capital is also rejected.
    - **Option stop and sizing:** the option stop is `entry - futures_stop x delta`, where the futures stop is the trade's real stop (35 points for close-based setups, or the level for touch stops). Lots are sized on that same distance (`sizing.risk_basis: stop_plan`). `hard_stop` sizes on the real stop instead. Each plan records the loss it was sized for (`sized_risk_inr`) and the loss if stopped out (`risk_at_stop_inr`).
-   - **T1 books all but one lot** when T2 is distinct. 1 lot (or T2 = T1) closes everything.
+   - **T1 books 80% of lots** when T2 is distinct (`targets.t1_book_fraction`). 1 lot (or T2 = T1) closes everything.
    - **Expiry:** the nearest weekly expiry strictly after today, from the API (today it is Monday 19 Oct 2026, two sessions away, so theta is heavy).
 11. Phase 7 decisions (paper engine, exits, charges, storage):
    - **What triggers an exit:** futures prices drive SL and T1, judged on the 0.1 futures quote. A stored trigger of 23784.83 and a high of 23784.8 are the same price, the tenth the card shows. The 3-point band and the 35-point stop are unchanged. The option price supplies the fill and stays on the 0.05 tick. A worse CE/PE fill must not move those futures levels (extra rupee risk is accepted). The broker CE/PE stop-loss is a **crash net only**: `fill − 35 × max(|delta|, 1.0) − 10`, never raised after a worse fill. If that net is missing, live option LTP at the same price is the fallback (`OPTION_STOP`). The 35 × delta option SL is sizing / R:R only. The option-price T1 from section 6.2 is recorded but does not trigger exits.
@@ -316,7 +301,7 @@ These are intentional, because the notes win:
    - **Order inside one candle** is unknown, so replay is conservative: the stop is checked before targets (a candle that reaches both is a loss). T1 closes the whole position, so the break-even-after-T1 path is only for a restored trade that still has a distinct T2. A gap through a stop fills at the open (worse). A gap through a target fills at the open (better).
    - **Candle-close exit:** a close strictly beyond the level exits at that close. A close exactly on the level does not. Live polls never trigger it.
    - **Entry timing:** a position opens at the close of the signal candle and is first checked on the next candle. Anything the signal candle did after the entry price traded is not checked (an unavoidable blind spot at candle granularity).
-   - **T1 / T2:** T1 books all but one lot (or all, if one lot or no T2 room), including when the extreme comes within `t2_proximity_points` of T1. The runner exits at T2 the same way. After T1 the futures stop moves to entry; the crash net does not.
+   - **T1 / T2:** T1 books 80% of lots (or all, if one lot or no T2 room), including when the extreme comes within `t2_proximity_points` of T1. The runner exits at T2 the same way. After T1 the futures stop moves to entry; the crash net does not.
    - **R ladder (`targets.r_ladder`, `targets.r_ladder_arm`):** 1R is the option-rupee risk on the open card, `(entry premium − sl_exit) × lots × lot size`. The arm is 1 or 2 (default 1) and is copied onto the position at entry. At that R the option stop moves to the entry premium. Each later whole R leaves it one whole R behind (arm 1: 2R locks 1R, 3R locks 2R; arm 2: 3R locks 2R, 4R locks 3R). The new premium applies from the next poll. A closed candle does not move it, because a candle has no live premium; replay models the premium from the futures range and applies the new stop on the next candle. The futures hard stop and the crash net stay where they were. `/rladder 1` or `/rladder 2` changes the next entry and is kept across a restart.
    - **End of day:** open positions close at the close of the 15:27 candle (15:30), at the live LTP if given.
    - **Fill prices:** a live poll fills at the live option LTP. A replay, or a touch inside a closed candle, models the option price as `entry + sign x futures move x delta`. Slippage (`paper.slippage_option_points`, default 0) is paid on entry and on every exit.

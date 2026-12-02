@@ -6,6 +6,18 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Changed
+- Session zone comes from **OR location** vs R1/S1 (whole OR or majority of OR height),
+  locked once ORH and ORL are fixed. Price crossing R1/S1 no longer flips the zone.
+- Zone filter restored: bullish → no shorts; bearish → no longs; neutral allows both.
+- Targets are zone-based: neutral T1 = **1.25R**, T2 = nearest of ORL/ORH/P/S1/R1;
+  bullish T1/T2 from `{ORL, ORH, R2, R3, R4}` (≥ 1R); bearish from
+  `{ORL, ORH, S2, S3, S4}`. Per-setup `target_ref` and the R2/S2 mandatory T1 ceiling
+  are dropped.
+- Booking is **80% at T1 / 20% runner** (`targets.t1_book_fraction`, default 0.8).
+- Golden replay: 545 signals unchanged. Trades 244 → 232. Fill-points 2002.3 →
+  2758.0, charges 24688.13 → 23383.43.
+
 ## [0.32.0] - 2026-12-01
 
 ### Changed

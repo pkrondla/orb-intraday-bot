@@ -130,7 +130,7 @@ class StopsConfig(BaseModel):
 
 class TargetsConfig(BaseModel):
     t1_rule: Literal["nearest_pivot_else_half"] = "nearest_pivot_else_half"
-    t1_book_fraction: float = Field(default=0.5, gt=0, lt=1)  # retired: one runner, not a fraction
+    t1_book_fraction: float = Field(default=0.8, gt=0, lt=1)  # share of lots booked at T1
     move_sl_to_entry_after_t1: bool = True  # leftover runner: futures stop to entry after T1
     # 1R is the option-rupee risk on the open card, (entry premium − sl_exit) × lots ×
     # lot size. At r_ladder_arm (1 or 2) the option stop moves to the entry premium; each

@@ -9,7 +9,7 @@ from orb_intraday_bot.indicators.pivots import (
     traditional_pivots,
 )
 from orb_intraday_bot.indicators.swings import SwingTracker
-from orb_intraday_bot.indicators.zones import band_label, classify_zone
+from orb_intraday_bot.indicators.zones import band_label, classify_zone, classify_zone_from_or
 from tests.helpers import series
 
 # H=100, L=80, C=90 gives clean numbers: P=90
@@ -80,6 +80,22 @@ def test_session_ohlc_requires_candles() -> None:
 )
 def test_zone_boundaries(price: float, zone: Zone) -> None:
     assert classify_zone(price, PIV) == zone
+
+
+@pytest.mark.parametrize(
+    ("orh", "orl", "zone"),
+    [
+        (110, 105, Zone.BULLISH),   # whole OR above R1 (100)
+        (75, 70, Zone.BEARISH),     # whole OR below S1 (80)
+        (108, 95, Zone.BULLISH),    # majority above R1: (108-100)/(108-95) > 0.5
+        (85, 72, Zone.BEARISH),     # majority below S1: (80-72)/(85-72) > 0.5
+        (95, 85, Zone.NEUTRAL),     # fully inside R1-S1
+        (105, 95, Zone.NEUTRAL),    # straddles R1 at exactly 50% → not majority
+        (120, 70, Zone.NEUTRAL),    # spans both sides; midpoint at P
+    ],
+)
+def test_or_location_zone(orh: float, orl: float, zone: Zone) -> None:
+    assert classify_zone_from_or(orh, orl, PIV) == zone
 
 
 def test_band_labels() -> None:

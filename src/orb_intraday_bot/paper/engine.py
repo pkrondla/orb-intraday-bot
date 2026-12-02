@@ -137,7 +137,10 @@ class PaperEngine:
             single_target = abs(trade.targets.t1 - trade.targets.t2) < 1e-9
             t1_book_lots = (
                 lots if single_target
-                else (plan.t1_book_lots if lots == plan.lots else book_lots_at_t1(lots))
+                else (
+                    plan.t1_book_lots if lots == plan.lots
+                    else book_lots_at_t1(lots, self._cfg.targets.t1_book_fraction)
+                )
             )
         crash_net = self._crash_net(plan.sl, entry, plan.delta_used, tick)
         quantity = lots * plan.contract.lot_size
