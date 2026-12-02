@@ -1,15 +1,20 @@
 """Additional whipsaw: continuation re-entry after repeated rejections of a level (notes 3.6).
 
-Started after a parent trade confirms: an ORB (ORH/ORL) or the reverse-retest entry of a trap.
+Started after a parent on ORH/ORL: an ORB confirmation, a Case 1/2 follow-up, or a trap
+reverse-retest. Case 1 is especially likely to see these shakeouts.
+
+Notes say stay with the parent and that the level SL should not hit. A deep whipsaw can still
+trip the futures hard stop or the broker option crash net. When that closes the parent while
+the level still holds, this machine is the re-entry: do not try to undo the broker fill.
 
 Long side (the parent is long; shorts mirror):
 
 - A rejection is a candle that comes back to the level (low within the retest tolerance of it)
   without breaking the stop. Consecutive touching candles count as one rejection.
-- The stop must not be hit. For an ORB parent that means no close back below the level; for a trap
-  parent it means price never trades through the level. Otherwise tracking stops.
+- The stop must not be hit. For an ORB / Case parent that means no close back below the level;
+  for a trap parent it means price never trades through the level. Otherwise tracking stops.
 - After `min_rejections` rejections, price breaking above the last rejection candle's high is the
-  continuation entry (a gap through it fills at the open). One entry per parent.
+  continuation entry (a gap through it fills at the open). One entry per parent arming.
 
 [Assumption] Detection is exactly as above; the notes only say "two or more rejections at the
 level, SL not hit, momentum comes after the whipsaws" and show it on charts.

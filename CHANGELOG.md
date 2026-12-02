@@ -7,6 +7,11 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 ## [Unreleased]
 
 ### Changed
+- Additional whipsaw tracking also arms on **Case 1 / Case 2** (not only ORB confirm /
+  trap reverse-retest). Same level+direction is not double-armed. If a parent is
+  hard-stopped or broker-netted during a shakeout while ORH/ORL still holds,
+  `ADDITIONAL_WHIPSAW` is the continuation re-entry (notes: stay with the level stop;
+  do not undo a broker fill).
 - Session zone comes from **OR location** vs R1/S1 (whole OR or majority of OR height),
   locked once ORH and ORL are fixed. Price crossing R1/S1 no longer flips the zone.
 - Zone filter restored: bullish → no shorts; bearish → no longs; neutral allows both.
@@ -15,8 +20,8 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
   `{ORL, ORH, S2, S3, S4}`. Per-setup `target_ref` and the R2/S2 mandatory T1 ceiling
   are dropped.
 - Booking is **80% at T1 / 20% runner** (`targets.t1_book_fraction`, default 0.8).
-- Golden replay: 545 signals unchanged. Trades 244 → 232. Fill-points 2002.3 →
-  2758.0, charges 24688.13 → 23383.43.
+- Golden replay: signals 545 → 558. Trades 244 → 234. Fill-points 2002.3 →
+  2834.5, charges 24688.13 → 23495.65.
 
 ## [0.32.0] - 2026-12-01
 

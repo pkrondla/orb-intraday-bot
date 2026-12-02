@@ -14,7 +14,7 @@ phases). Signals that share a `sign_id` are alternatives: only one trade is take
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from orb_intraday_bot.config.settings import StrategyConfig
 from orb_intraday_bot.core.models import Candle, Direction
@@ -114,12 +114,64 @@ class SetupDetector:
         return result
 
     # -- helpers -------------------------------------------------------------------------
+    def _has_active_whipsaw(self, level_name: str, direction: Direction) -> bool:
+        return any(
+            not m.done and m.level_name == level_name and m.direction is direction
+            for m in self.whipsaws
+        )
+
+    def _arm_whipsaw(
+        self,
+        *,
+        level_name: str,
+        direction: Direction,
+        parent: str,
+        stop_on: str,
+        target_ref: str,
+        parent_candle_start: datetime,
+    ) -> None:
+        if level_name not in ("ORH", "ORL"):
+            return
+        if level_name not in self.core.breakouts:
+            return
+        if self._has_active_whipsaw(level_name, direction):
+            return  # Case 1/2 already armed; reverse-retest must not double-arm
+        level = self.core.breakouts[level_name].level
+        self.whipsaws.append(
+            RejectionWhipsawMachine(
+                level_name=level_name,
+                level=level,
+                direction=direction,
+                parent=parent,
+                stop_on="close" if stop_on == "close" else "touch",
+                target_ref=target_ref,
+                min_rejections=self._cfg.whipsaw.min_rejections,
+                tolerance=self._cfg.entries.retest_tolerance_points,
+                parent_candle=parent_candle_start,
+            )
+        )
+
     def _start_whipsaws(self, core: StepResult) -> None:
-        tol = self._cfg.entries.retest_tolerance_points
-        minimum = self._cfg.whipsaw.min_rejections
-        for ev in core.events:
-            if ev.level_name not in ("ORH", "ORL"):
+        # Case 1/2: arm as soon as the follow-up fires (notes: whipsaws common on Case 1).
+        for sig in core.signals:
+            if sig.setup is Setup.FOLLOWUP_CASE_1:
+                parent = "CASE_1"
+            elif sig.setup is Setup.FOLLOWUP_CASE_2:
+                parent = "CASE_2"
+            else:
                 continue
+            # Thesis fails on a close back beyond the OR level (same as ORB cancel).
+            target = "ORH" if sig.direction is Direction.LONG else "ORL"
+            self._arm_whipsaw(
+                level_name=sig.level_name,
+                direction=sig.direction,
+                parent=parent,
+                stop_on="close",
+                target_ref=target,
+                parent_candle_start=sig.candle_start,
+            )
+
+        for ev in core.events:
             if ev.kind is PatternKind.CONFIRMED:
                 parent, stop_on = "ORB", "close"
                 target = "R2" if ev.direction is Direction.LONG else "S2"
@@ -128,19 +180,13 @@ class SetupDetector:
                 target = "ORH" if ev.direction is Direction.LONG else "ORL"
             else:
                 continue
-            level = self.core.breakouts[ev.level_name].level
-            self.whipsaws.append(
-                RejectionWhipsawMachine(
-                    level_name=ev.level_name,
-                    level=level,
-                    direction=ev.direction,
-                    parent=parent,
-                    stop_on="close" if stop_on == "close" else "touch",
-                    target_ref=target,
-                    min_rejections=minimum,
-                    tolerance=tol,
-                    parent_candle=ev.candle_start,
-                )
+            self._arm_whipsaw(
+                level_name=ev.level_name,
+                direction=ev.direction,
+                parent=parent,
+                stop_on=stop_on,
+                target_ref=target,
+                parent_candle_start=ev.candle_start,
             )
 
     def _is_enabled(self, signal: SetupSignal) -> bool:

@@ -512,6 +512,47 @@ def test_orb_followed_by_additional_whipsaw() -> None:
     assert ws.sign_id != by_setup[Setup.ORB_BREAKOUT].sign_id
 
 
+CASE1_SHORT: list[Spec] = [
+    (100, 112, 100, 111),       # ORH sign
+    (111, 111, 108, 109),       # fail → Case 1 short
+]
+AFTER_CASE1: list[Spec] = [
+    (106, 109.5, 105, 106),     # rejection #1 at ORH from below
+    (105.5, 106.5, 104, 104.5),  # away
+    (105, 109.2, 104.5, 105),   # rejection #2, low 104.5
+    (104.8, 105, 104, 104.2),   # breaks 104.5 → additional whipsaw short
+]
+
+
+def test_case1_arms_additional_whipsaw() -> None:
+    res = run_detector(CASE1_SHORT + AFTER_CASE1)
+    assert Setup.FOLLOWUP_CASE_1 in {s.setup for s in sigs(res)}
+    ws = [s for s in sigs(res) if s.setup is Setup.ADDITIONAL_WHIPSAW]
+    assert len(ws) == 1
+    assert ws[0].direction is Direction.SHORT
+    assert ws[0].entry_price == 104.5
+    assert ws[0].stop_on == "close" and ws[0].stop_level == 110
+    assert "CASE_1" in ws[0].note
+
+
+def test_case1_then_trap_does_not_double_arm_whipsaw() -> None:
+    specs = CASE1_SHORT + [
+        (108, 109.8, 107.5, 109.5),  # pullback
+        (109, 109.2, 107, 107.2),    # reverse-retest trap
+    ]
+    tracker = OpeningRangeTracker()
+    detector = SetupDetector(StrategyConfig())
+    active_counts: list[int] = []
+    all_signals: list[SetupSignal] = []
+    for c in series(BASE + specs):
+        tracker.update(c)
+        step = detector.update(c, tracker.orh, tracker.orl)
+        all_signals.extend(step.signals)
+        active_counts.append(len(detector.whipsaws))
+    assert max(active_counts) == 1
+    assert Setup.TRAP_REVERSE_RETEST in {s.setup for s in all_signals}
+
+
 def test_whipsaw_tracking_starts_after_the_confirmation_candle() -> None:
     # the confirmation candle itself touches the level (low 110) but is not a rejection
     res = run_detector(ORB_LONG)
