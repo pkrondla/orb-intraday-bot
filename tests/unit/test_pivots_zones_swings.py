@@ -87,11 +87,12 @@ def test_zone_boundaries(price: float, zone: Zone) -> None:
     [
         (110, 105, Zone.BULLISH),   # whole OR above R1 (100)
         (75, 70, Zone.BEARISH),     # whole OR below S1 (80)
-        (108, 95, Zone.BULLISH),    # majority above R1: (108-100)/(108-95) > 0.5
-        (85, 72, Zone.BEARISH),     # majority below S1: (80-72)/(85-72) > 0.5
+        (108, 95, Zone.NEUTRAL),    # straddles R1 — majority no longer counts
+        (85, 72, Zone.NEUTRAL),     # straddles S1 — majority no longer counts
         (95, 85, Zone.NEUTRAL),     # fully inside R1-S1
-        (105, 95, Zone.NEUTRAL),    # straddles R1 at exactly 50% → not majority
-        (120, 70, Zone.NEUTRAL),    # spans both sides; midpoint at P
+        (105, 95, Zone.NEUTRAL),    # straddles R1
+        (120, 70, Zone.NEUTRAL),    # spans both sides
+        (100, 100.1, Zone.NEUTRAL), # ORL not strictly above R1
     ],
 )
 def test_or_location_zone(orh: float, orl: float, zone: Zone) -> None:

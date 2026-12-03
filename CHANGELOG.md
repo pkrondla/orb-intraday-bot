@@ -12,16 +12,17 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
   hard-stopped or broker-netted during a shakeout while ORH/ORL still holds,
   `ADDITIONAL_WHIPSAW` is the continuation re-entry (notes: stay with the level stop;
   do not undo a broker fill).
-- Session zone comes from **OR location** vs R1/S1 (whole OR or majority of OR height),
-  locked once ORH and ORL are fixed. Price crossing R1/S1 no longer flips the zone.
+- Session zone comes from **OR location** vs R1/S1: whole OR above R1 → bullish,
+  whole OR below S1 → bearish, else neutral (straddles no longer use majority).
+  Locked once ORH and ORL are fixed. Price crossing R1/S1 no longer flips the zone.
 - Zone filter restored: bullish → no shorts; bearish → no longs; neutral allows both.
 - Targets are zone-based: neutral T1 = **1.25R**, T2 = nearest of ORL/ORH/P/S1/R1;
   bullish T1/T2 from `{ORL, ORH, R2, R3, R4}` (≥ 1R); bearish from
   `{ORL, ORH, S2, S3, S4}`. Per-setup `target_ref` and the R2/S2 mandatory T1 ceiling
   are dropped.
 - Booking is **80% at T1 / 20% runner** (`targets.t1_book_fraction`, default 0.8).
-- Golden replay: signals 545 → 558. Trades 244 → 234. Fill-points 2002.3 →
-  2834.5, charges 24688.13 → 23495.65.
+- Golden replay: signals 545 → 558. Trades 244 → 244. Fill-points 2002.3 →
+  2921.4, charges 24688.13 → 24128.02. (Whole-OR zone: more neutral days.)
 
 ## [0.32.0] - 2026-12-01
 

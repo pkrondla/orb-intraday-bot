@@ -230,12 +230,31 @@ def test_or_levels_and_completion_are_alerted() -> None:
     Alerts(notes).candle(both)
     assert notes.messages[0] == "09:18 ORH set at 22850.0 (ORL still forming)"
     assert notes.messages[1] == (
-        "09:21 ORL set at 22680.0 — OR complete: ORH 22850.0 / ORL 22680.0"
+        "09:21 ORL set at 22680.0 — OR complete: ORH 22850.0 / ORL 22680.0 "
+        "· Zone Neutral (from OR)"
     )
-    assert "09:24 OR complete: ORH 22850.0 / ORL 22680.0" in notes.messages
+    assert (
+        "09:24 OR complete: ORH 22850.0 / ORL 22680.0 · Zone Neutral (from OR)"
+        in notes.messages
+    )
 
 
-def test_zone_change_is_alerted_after_the_first_classification() -> None:
+def test_or_complete_includes_session_zone() -> None:
+    notes = Recorder()
+    report = _bar(9, 18)
+    report.orh, report.orl = 22850.0, 22680.0
+    report.zone = Zone.BULLISH
+    report.level_sets = [
+        LevelSet("ORH", 22850.0, at(9, 18)),
+        LevelSet("ORL", 22680.0, at(9, 18)),
+    ]
+    Alerts(notes).candle(report)
+    assert notes.messages == [
+        "09:18 OR complete: ORH 22850.0 / ORL 22680.0 · Zone Bullish (from OR)"
+    ]
+
+
+def test_price_based_zone_flip_is_not_alerted() -> None:
     notes = Recorder()
     alerts = Alerts(notes)
     first, second, third = _bar(9, 15), _bar(9, 18, 22950.0), _bar(9, 21, 22950.0)
@@ -243,7 +262,7 @@ def test_zone_change_is_alerted_after_the_first_classification() -> None:
     alerts.candle(first)
     alerts.candle(second)
     alerts.candle(third)
-    assert notes.messages == ["09:18 Zone Neutral → Bullish (close 22950.0)"]
+    assert notes.messages == []
 
 
 def test_pattern_decisions_are_alerted_and_noise_is_not() -> None:
@@ -339,7 +358,7 @@ def test_catch_up_skips_decision_alerts_but_keeps_missed() -> None:
     live = _bar(9, 24, 22950.0)
     live.zone = Zone.BULLISH
     alerts.candle(live)
-    assert notes.messages[-1] == "09:24 Zone Neutral → Bullish (close 22950.0)"
+    assert all("Zone" not in m for m in notes.messages)
 
 
 def test_day_end_and_error_messages() -> None:

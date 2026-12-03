@@ -1,10 +1,10 @@
 """Pivot-zone rules from OR location (spec section 4).
 
-The session zone is fixed from where the opening range sits vs R1/S1. Pivots stay
-reference for targets; entries are still OR setups. Direction is filtered:
+The session zone is fixed from where the opening range sits vs R1/S1 (whole OR
+only). Pivots stay reference for targets; entries are still OR setups. Direction:
 
-- Bullish (OR above / majority above R1): no shorts
-- Bearish (OR below / majority below S1): no longs
+- Bullish (whole OR above R1): no shorts
+- Bearish (whole OR below S1): no longs
 - Neutral: both directions; every setup uses scalp-and-run targets (T1 = 1.25R)
 """
 

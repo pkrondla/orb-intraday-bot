@@ -3,8 +3,8 @@
 The session zone is fixed once ORH and ORL are both known. It does not flip when
 price later crosses R1 or S1.
 
-- Whole OR above R1, or majority of OR height above R1 → bullish
-- Whole OR below S1, or majority of OR height below S1 → bearish
+- Whole OR above R1 (ORL > R1) → bullish
+- Whole OR below S1 (ORH < S1) → bearish
 - Everything else → neutral
 
 `classify_zone(price, …)` remains for band labels / diagnostics only.
@@ -26,33 +26,11 @@ def classify_zone(price: float, pivots: Pivots) -> Zone:
 
 
 def classify_zone_from_or(orh: float, orl: float, pivots: Pivots) -> Zone:
-    """Session zone from the opening-range band vs R1 / S1."""
+    """Session zone from the opening-range band vs R1 / S1 (whole OR only)."""
     hi, lo = max(orh, orl), min(orh, orl)
-    width = hi - lo
-    r1, s1 = pivots.r1, pivots.s1
-
-    if lo > r1:
+    if lo > pivots.r1:
         return Zone.BULLISH
-    if hi < s1:
-        return Zone.BEARISH
-
-    if width <= 0:
-        # Degenerate OR: treat the single price like a midpoint.
-        if hi > r1:
-            return Zone.BULLISH
-        if hi < s1:
-            return Zone.BEARISH
-        return Zone.NEUTRAL
-
-    share_above_r1 = max(0.0, hi - r1) / width
-    share_below_s1 = max(0.0, s1 - lo) / width
-    above = share_above_r1 > 0.5
-    below = share_below_s1 > 0.5
-    if above and below:
-        return Zone.NEUTRAL
-    if above:
-        return Zone.BULLISH
-    if below:
+    if hi < pivots.s1:
         return Zone.BEARISH
     return Zone.NEUTRAL
 

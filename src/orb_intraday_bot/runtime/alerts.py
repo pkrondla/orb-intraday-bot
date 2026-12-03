@@ -3,12 +3,14 @@
 All messages go through one object so the rules (which events alert, what they say) live in one
 place and a second channel is a change here only.
 
-A quiet candle is not sent. Decision alerts (opening-range levels, a zone change, a new SIGN,
-a failed or cancelled pattern, a blocked signal) are. OPENED and SL / T1 exits are HTML
-cards; other exits use the same card with the reason as the heading. A reward step (every
-0.5R up to T1, then T2 when a runner remains) is a separate card and does not sell.
-`notify_candle_reports` still adds the full
-per-candle report on top.
+A quiet candle is not sent. Decision alerts (opening-range levels with the session zone when
+OR completes, a new SIGN, a failed or cancelled pattern, a blocked signal) are. OPENED and
+SL / T1 exits are HTML cards; other exits use the same card with the reason as the heading.
+A reward step (every 0.5R up to T1, then T2 when a runner remains) is a separate card and
+does not sell. `notify_candle_reports` still adds the full per-candle report on top.
+
+Session zone is fixed from OR location once ORH and ORL are both set. There is no mid-day
+"zone flipped because of close" alert.
 """
 
 from __future__ import annotations
@@ -45,19 +47,22 @@ def _zone_label(zone: Zone) -> str:
     return zone.value.capitalize()
 
 
+def _or_zone_suffix(report: CandleReport) -> str:
+    """Session zone from OR location, shown when the opening range is complete."""
+    if report.orh is None or report.orl is None:
+        return ""
+    return f" · Zone {_zone_label(report.zone)} (from OR)"
+
+
 class Alerts:
     def __init__(self, notifier: Notifier, every_candle: bool = False) -> None:
         self._notifier = notifier
         self._every_candle = every_candle
-        self._last_zone: Zone | None = None
 
     def candle(self, report: CandleReport) -> None:
         """Decision alerts on a live candle; opened / missed / exits always; full report if on."""
-        if report.catch_up:
-            self._last_zone = report.zone
-        else:
+        if not report.catch_up:
             self._level_alerts(report)
-            self._zone_alert(report)
             self._pattern_alerts(report)
             self._blocked_alerts(report)
         for outcome in report.opened:
@@ -77,35 +82,24 @@ class Alerts:
             return
         stamp = report.candle.start.strftime("%H:%M")
         complete = report.orh is not None and report.orl is not None
+        zone_bit = _or_zone_suffix(report) if complete else ""
         kinds = {lv.kind for lv in report.level_sets}
         if complete and kinds >= {"ORH", "ORL"}:
             self._notifier.send(
-                f"{stamp} OR complete: ORH {report.orh:.1f} / ORL {report.orl:.1f}"
+                f"{stamp} OR complete: ORH {report.orh:.1f} / ORL {report.orl:.1f}{zone_bit}"
             )
             return
         lv = report.level_sets[0]
         if complete:
             self._notifier.send(
                 f"{stamp} {lv.kind} set at {lv.value:.1f} — OR complete: "
-                f"ORH {report.orh:.1f} / ORL {report.orl:.1f}"
+                f"ORH {report.orh:.1f} / ORL {report.orl:.1f}{zone_bit}"
             )
             return
         missing = "ORL" if lv.kind == "ORH" else "ORH"
         self._notifier.send(
             f"{stamp} {lv.kind} set at {lv.value:.1f} ({missing} still forming)"
         )
-
-    def _zone_alert(self, report: CandleReport) -> None:
-        zone = report.zone
-        if self._last_zone is None or zone is self._last_zone:
-            self._last_zone = zone
-            return
-        stamp = report.candle.start.strftime("%H:%M")
-        self._notifier.send(
-            f"{stamp} Zone {_zone_label(self._last_zone)} → {_zone_label(zone)} "
-            f"(close {report.candle.close:.1f})"
-        )
-        self._last_zone = zone
 
     def _pattern_alerts(self, report: CandleReport) -> None:
         for event in report.events:

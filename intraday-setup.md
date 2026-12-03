@@ -131,9 +131,9 @@ Two or more setups in the same direction mark a trending day.
 
 | OR location | Zone | Filter |
 |---|---|---|
-| Whole OR above R1, or majority of OR height above R1 | **Bullish** | **No shorts** |
-| Whole OR below S1, or majority of OR height below S1 | **Bearish** | **No longs** |
-| Everything else (incl. OR inside R1–S1, or a 50% straddle) | **Neutral** | Both directions; all setups scalp & run |
+| Whole OR above R1 (`ORL > R1`) | **Bullish** | **No shorts** |
+| Whole OR below S1 (`ORH < S1`) | **Bearish** | **No longs** |
+| Everything else (OR inside R1–S1, or any straddle of R1/S1) | **Neutral** | Both directions; all setups scalp & run |
 
 **R2 and S2**
 - They are strong resistance and support. Price rarely breaks them in one attempt, and there is a lot of consolidation and rejection there.
