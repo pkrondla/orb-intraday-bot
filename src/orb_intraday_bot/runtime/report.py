@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from html import escape
 
 from orb_intraday_bot.core.clock import IST
+from orb_intraday_bot.core.labels import format_pattern_kind, format_setup_name
 from orb_intraday_bot.engine.signal_engine import PlannedTrade
 from orb_intraday_bot.paper.exits import ExitEvent
 from orb_intraday_bot.paper.models import ExitReason, Position
@@ -144,7 +145,8 @@ def format_opened(outcome: SignalOutcome, *, trend: str = "none") -> str:
             f"{t2_trig} (1 lot runner)  reward Rs {t2_reward:,.0f}\n"
         )
     return (
-        f"OPENED {_opened_stamp(pos)} {sig.setup.value} {sig.level_name} {sig.direction.value} "
+        f"OPENED {_opened_stamp(pos)} {format_setup_name(sig.setup)} {sig.level_name} "
+        f"{sig.direction.value} "
         f"[{signal_context(outcome.trade.zone.value, trend)}] futures {sig.entry_price:.1f} "
         f"({sig.entry_basis})\n"
         f"      BUY {plan.contract.trading_symbol} ({plan.strike_label.upper()}, delta {delta}) "
@@ -167,7 +169,7 @@ def format_opened_alert(outcome: SignalOutcome, *, trend: str = "none") -> str:
     assert plan is not None and pos is not None and outcome.trade is not None
     delta = "n/a" if plan.delta is None else f"{plan.delta:.2f}"
     symbol = escape(plan.contract.trading_symbol)
-    setup = escape(sig.setup.value)
+    setup = escape(format_setup_name(sig.setup))
     level = escape(sig.level_name)
     direction = escape(sig.direction.value)
     context = escape(signal_context(outcome.trade.zone.value, trend))
@@ -224,7 +226,10 @@ def format_outcome(
     outcome: SignalOutcome, *, zone: str | None = None, trend: str = "none"
 ) -> str:
     sig = outcome.signal
-    head = f"{sig.setup.value} {sig.level_name} {sig.direction.value} @ {sig.entry_price:.1f}"
+    head = (
+        f"{format_setup_name(sig.setup)} {sig.level_name} {sig.direction.value} "
+        f"@ {sig.entry_price:.1f}"
+    )
     context = f" [{signal_context(zone, trend)}]" if zone else ""
     if outcome.status == "opened":
         return format_opened(outcome, trend=trend)
@@ -267,7 +272,8 @@ def format_reward_alert(progress: RewardProgress, when: datetime) -> str:
         f"💰 <b>REWARD</b>  <code>{stamp}</code>\n"
         f"<b>{escape(labels)}</b> reached\n"
         f"<code>{symbol}</code>\n"
-        f"{escape(pos.setup)} · {escape(pos.level_name)} · {escape(pos.direction.value)}\n"
+        f"{escape(format_setup_name(pos.setup))} · {escape(pos.level_name)} · "
+        f"{escape(pos.direction.value)}\n"
         f"{pos.remaining_lots}/{pos.lots} lot(s) still open\n"
         f"\nentry <code>{pos.entry_ltp:.2f}</code>   "
         f"now <code>{progress.option_price:.2f}</code>\n"
@@ -366,7 +372,10 @@ def format_candle_report(report: CandleReport) -> str:
     for lv in report.level_sets:
         lines.append(f"  level set: {lv.kind} = {lv.value:.1f}")
     for ev in report.events:
-        lines.append(f"  pattern: {ev.kind.value} {ev.level_name} {ev.direction.value} {ev.detail}")
+        lines.append(
+            f"  pattern: {format_pattern_kind(ev.kind)} {ev.level_name} "
+            f"{ev.direction.value} {ev.detail}"
+        )
 
     for outcome in report.outcomes:
         lines.append(

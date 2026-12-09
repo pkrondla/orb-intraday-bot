@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 
+from orb_intraday_bot.core.labels import format_setup_name
 from orb_intraday_bot.paper.models import Position
 
 
@@ -59,7 +60,8 @@ def format_open_position(position: Position, futures_price: float, option_price:
         else ""
     )
     return (
-        f"{position.direction.value} {position.setup} {position.trading_symbol} "
+        f"{position.direction.value} {format_setup_name(position.setup)} "
+        f"{position.trading_symbol} "
         f"{position.remaining_lots}/{position.lots} lot(s) | entry {position.entry_ltp:.2f} "
         f"now {option_price:.2f} | futures {futures_price:.1f} ({move:+.1f} pts) | "
         f"open P&L Rs {position.unrealized(option_price):+,.0f} | "
@@ -71,7 +73,8 @@ def format_open_position(position: Position, futures_price: float, option_price:
 def format_closed_position(position: Position) -> str:
     reasons = ", ".join(f"{f.reason.value}x{f.lots}" for f in position.fills) or "-"
     return (
-        f"{position.direction.value} {position.setup} {position.trading_symbol} "
+        f"{position.direction.value} {format_setup_name(position.setup)} "
+        f"{position.trading_symbol} "
         f"{position.lots} lot(s) | exits {reasons} | futures {position.futures_points:+.1f} pts | "
         f"option Rs {position.gross_option_pnl:+,.0f} gross, charges Rs "
         f"{position.total_charges:,.0f}, net Rs {position.net_option_pnl:+,.0f}"

@@ -27,7 +27,9 @@ from orb_intraday_bot.runtime.report import (
     format_exit_alert,
     format_opened_alert,
     format_outcome,
+    format_pattern_kind,
     format_reward_alert,
+    format_setup_name,
 )
 from orb_intraday_bot.runtime.reward import RewardProgress
 
@@ -111,7 +113,8 @@ class Alerts:
                 continue
             extra = f": {event.detail}" if event.detail else ""
             self._notifier.send(
-                f"{stamp} {event.kind.value} {event.level_name} {event.direction.value}{extra}"
+                f"{stamp} {format_pattern_kind(event.kind)} {event.level_name} "
+                f"{event.direction.value}{extra}"
             )
 
     def _blocked_alerts(self, report: CandleReport) -> None:
@@ -126,7 +129,7 @@ class Alerts:
     def _missed(outcome: SignalOutcome) -> str:
         s = outcome.signal
         return (
-            f"MISSED {s.setup.value} {s.level_name} {s.direction.value} @ "
+            f"MISSED {format_setup_name(s.setup)} {s.level_name} {s.direction.value} @ "
             f"{s.entry_price:.1f}: the bot was not running when it fired."
         )
 

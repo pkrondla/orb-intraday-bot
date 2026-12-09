@@ -21,6 +21,7 @@ from orb_intraday_bot.app.context import AppContext, build_market_data, load_con
 from orb_intraday_bot.app.forward import NothingToDo, day_summary_text, reconcile_day
 from orb_intraday_bot.config.fingerprint import fingerprint
 from orb_intraday_bot.core.clock import IST, Clock, SystemClock
+from orb_intraday_bot.core.labels import format_setup_name
 from orb_intraday_bot.execution.account import AccountReader
 from orb_intraday_bot.indicators.pivots import SessionLevels
 from orb_intraday_bot.paper.models import Position
@@ -56,6 +57,7 @@ from orb_intraday_bot.runtime.live import LiveRunner, RunOutcome
 from orb_intraday_bot.runtime.logs import log_event, new_run_id
 from orb_intraday_bot.runtime.notify import Notifier, build_notifier
 from orb_intraday_bot.runtime.output import configure_logging, make_output
+from orb_intraday_bot.runtime.setup_overrides import SetupControls, parse_on_off
 from orb_intraday_bot.runtime.telegram_commands import (
     Command,
     CommandBus,
@@ -89,6 +91,8 @@ class ServeState:
     levels_day: date | None = None
     # The adjustable money limits (/capital, /riskpct, /dailyloss, /maxlots). Built at start.
     limits: LimitControls | None = None
+    # Structure whipsaw toggle (/whipsaw). Built at start.
+    setups: SetupControls | None = None
 
 
 SleepFunc = Callable[[float], None]
@@ -166,6 +170,7 @@ _CONTROL_KINDS = frozenset(
         CommandKind.DAILYLOSS,
         CommandKind.MAXLOTS,
         CommandKind.RLADDER,
+        CommandKind.WHIPSAW,
         CommandKind.HOLIDAY,
     }
 )
@@ -397,6 +402,45 @@ def limit_controls(ctx: AppContext, state: ServeState) -> LimitControls:
     return state.limits
 
 
+def setup_controls(ctx: AppContext, state: ServeState) -> SetupControls:
+    """Structure-whipsaw toggle (built on first use when serve did not make them)."""
+    if state.setups is None:
+        state.setups = SetupControls(ctx.cfg, ctx.data_dir)
+    return state.setups
+
+
+def _handle_whipsaw(
+    command: Command,
+    *,
+    ctx: AppContext,
+    state: ServeState,
+    reply: Callable[[str], None],
+) -> None:
+    """/whipsaw [on|off|status|reset] — structure whipsaw only (2LL/3LL/2HH/3HH)."""
+    controls = setup_controls(ctx, state)
+    word = (command.arg or "").strip().lower()
+    if not word or word in {"status", "show", "?"}:
+        reply(controls.status_text())
+        return
+    if word == "reset":
+        controls.reset()
+        reply("Structure whipsaw restored to YAML default.\n" + controls.status_text())
+        return
+    enabled = parse_on_off(word)
+    if enabled is None:
+        reply("Usage: /whipsaw on|off|status|reset\n" + controls.status_text())
+        return
+    try:
+        controls.set(enabled)
+    except ValueError as exc:
+        reply(str(exc))
+        return
+    reply(
+        f"Structure whipsaw {'enabled' if enabled else 'disabled'}.\n"
+        + controls.status_text()
+    )
+
+
 def _handle_limits(
     command: Command, *, ctx: AppContext, state: ServeState, reply: Callable[[str], None]
 ) -> None:
@@ -540,6 +584,8 @@ def _handle_action_command(
         )
     elif kind is CommandKind.DRYRUN:
         _handle_dryrun(command, ctx=ctx, state=state, reply=reply)
+    elif kind is CommandKind.WHIPSAW:
+        _handle_whipsaw(command, ctx=ctx, state=state, reply=reply)
     elif kind in _LIMIT_KINDS:
         _handle_limits(command, ctx=ctx, state=state, reply=reply)
     else:
@@ -605,7 +651,7 @@ def handle_command(
         lines = [f"{len(opens)} open:"]
         for p in opens:
             lines.append(
-                f"- {p.setup} {p.direction.value} {p.trading_symbol} "
+                f"- {format_setup_name(p.setup)} {p.direction.value} {p.trading_symbol} "
                 f"{p.remaining_lots} lot(s) @ {p.entry_ltp:.2f}"
             )
         reply("\n".join(lines))
@@ -985,6 +1031,8 @@ def serve_loop(
     state.limits = LimitControls(ctx.cfg, risk, ctx.data_dir)
     limit_notes = state.limits.apply_configured(ctx.settings)     # the GitHub variables
     limit_notes += state.limits.load_saved()                      # then what /capital etc. set
+    state.setups = SetupControls(ctx.cfg, ctx.data_dir)
+    setup_notes = state.setups.load_saved()                       # /whipsaw survives a restart
     state.bus.stopped_day = read_stopped_day(ctx.data_dir)    # a /stop survives a restart
     write_service_off(ctx.data_dir, False)                    # nssm start after /shutdown
     base_holidays = load_holidays() if holidays is None else holidays
@@ -1012,6 +1060,9 @@ def serve_loop(
     notes = limit_notes + state.limits.startup_notes()
     if notes:
         alerts.order_event("ORB bot limits: " + "; ".join(notes))
+    setup_msgs = setup_notes + state.setups.startup_notes()
+    if setup_msgs:
+        alerts.order_event("ORB bot setups: " + "; ".join(setup_msgs))
     sessions = 0
     exit_code = 0
     try:

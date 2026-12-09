@@ -77,6 +77,8 @@ _HELP = (
     "/maxlots <n> - most lots in one trade (/limits reset restores the defaults)\n"
     "/rladder <1 or 2> - R at which the option stop first locks the entry premium "
     "(default 1; /rladder reset restores it)\n"
+    "/whipsaw [on|off|status|reset] - structure whipsaw only (2LL/3LL/2HH/3HH); "
+    "does not control additional whipsaw follow-ups\n"
     "/dryrun [on|off] - show or switch DRY_RUN: off = REAL orders, on = no orders reach the "
     "broker (restarts the bot; only with no open position)\n"
     "/holidays - list weekday holidays and any date removed by Telegram\n"
@@ -118,6 +120,7 @@ class CommandKind(StrEnum):
     DAILYLOSS = "dailyloss"
     MAXLOTS = "maxlots"
     RLADDER = "rladder"
+    WHIPSAW = "whipsaw"
     FLATTEN = "flatten"
     HOLIDAYS = "holidays"
     HOLIDAY = "holiday"
@@ -176,6 +179,7 @@ def parse_command(text: str) -> Command:
         "dailyloss": CommandKind.DAILYLOSS,
         "maxlots": CommandKind.MAXLOTS,
         "rladder": CommandKind.RLADDER,
+        "whipsaw": CommandKind.WHIPSAW,
         "stop": CommandKind.STOP_TODAY,
         "pause": CommandKind.STOP_TODAY,
         "start": CommandKind.START_TODAY,

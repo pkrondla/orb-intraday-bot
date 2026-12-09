@@ -13,6 +13,14 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
   `delta_out_of_band` (`reject_delta_out_of_band`, default false).
 - `last_entry_time` (14:45 IST) and `last_entry_time_expiry` (14:15) so new
   trades are not opened near the close; `square_off_time` stays 15:20.
+- Telegram `/whipsaw on|off|status|reset` toggles **structure** whipsaw only
+  (2LL/3LL/2HH/3HH). Additional whipsaw follow-ups are unchanged. Saved in
+  `data/SETUPS_OVERRIDE.json` across restart.
+- Telegram / status text labels whipsaws explicitly:
+  `STRUCTURE_WHIPSAW · structure (2LL/3LL/2HH/3HH)` vs
+  `ADDITIONAL_WHIPSAW · additional (ORB/Case/trap follow-up)`;
+  `WHIPSAW_CANCELLED` / rejection events say they are the additional follow-up
+  tracker.
 
 ### Changed
 - Additional whipsaw tracking also arms on **Case 1 / Case 2** (not only ORB confirm /

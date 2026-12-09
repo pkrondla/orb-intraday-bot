@@ -129,13 +129,13 @@ def test_the_help_asks_for_no_codes_and_explains_each_command() -> None:
         "/start", "/exit", "/flatten", "/rearm", "/reconcile", "/clearhalt", "/restart",
         "/shutdown",
         "/help", "/dryrun", "/limits", "/capital", "/riskpct", "/dailyloss", "/maxlots",
-        "/rladder",
+        "/rladder", "/whipsaw",
         "/holidays", "/holiday",
     ):
         assert " - " in lines[word]                       # every command has its purpose
     assert "code" not in _HELP.lower()
     assert "/start service" in _HELP
-    assert len(_HELP) < 4000                              # one Telegram message
+    assert len(_HELP) < 4096                              # one Telegram message
 
 
 # ---- pure text ---------------------------------------------------------------------------

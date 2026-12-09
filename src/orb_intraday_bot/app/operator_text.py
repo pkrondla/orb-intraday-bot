@@ -17,6 +17,7 @@ from orb_intraday_bot.adapters.groww.token import longest_token_cooldown
 from orb_intraday_bot.config.fingerprint import fingerprint
 from orb_intraday_bot.config.settings import Settings, StrategyConfig
 from orb_intraday_bot.core.clock import IST
+from orb_intraday_bot.core.labels import format_setup_name
 from orb_intraday_bot.indicators.pivots import SessionLevels
 from orb_intraday_bot.paper.models import Position
 from orb_intraday_bot.paper.report import summarize
@@ -333,7 +334,8 @@ def progress_text(positions: Sequence[Position]) -> str:
             )
             t2_note = f", T2 {p.t2:.1f}{t2_trig}"
         out.append(
-            f"- {p.direction.value} {p.setup} {p.trading_symbol} [{p.order_mode}] "
+            f"- {p.direction.value} {format_setup_name(p.setup)} {p.trading_symbol} "
+            f"[{p.order_mode}] "
             f"{p.remaining_lots}/{p.lots} lot(s)\n"
             f"  entry premium {p.entry_ltp:.2f}{slip}, futures entry {p.futures_entry:.1f}\n"
             f"  futures stop {p.active_stop:.1f}{stop_note}, T1 {p.t1:.1f}{t1_note}{t2_note}\n"
@@ -400,7 +402,8 @@ def signals_text(store: TradeStore, day: date) -> str:
         if r["stage"] or r["reason"]:
             detail = f" [{r['stage']}] {r['reason']}".rstrip()
         out.append(
-            f"{str(r['candle_start'])[11:16]} {r['setup']} {r['level_name']} "
+            f"{str(r['candle_start'])[11:16]} {format_setup_name(str(r['setup']))} "
+            f"{r['level_name']} "
             f"{r['direction']} @{r['entry_price']:.1f}: {r['status']}{detail}"
         )
     return "\n".join(out)
