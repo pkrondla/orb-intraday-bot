@@ -45,9 +45,9 @@ from orb_intraday_bot.execution.quotes import (
 )
 from orb_intraday_bot.execution.venue import ExecutionVenue
 from orb_intraday_bot.options.pricing import OptionPlan
+from orb_intraday_bot.options.selector import FLAG_DELTA_OUT_OF_BAND
 from orb_intraday_bot.paper.models import ExitReason, Position
 from orb_intraday_bot.paper.ports import EntryExecution, ExitExecution, StopFill
-from orb_intraday_bot.options.selector import FLAG_DELTA_OUT_OF_BAND
 from orb_intraday_bot.risk.engine import RiskEngine
 from orb_intraday_bot.risk.entry_quality import (
     ask_option_rr,
