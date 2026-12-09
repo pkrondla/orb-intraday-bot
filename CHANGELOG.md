@@ -6,6 +6,14 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Added
+- Live/dry-run entry quality gates: max ask slip vs plan LTP
+  (`max_entry_slip_option_points`, default 5), min ask-based option R:R
+  (`min_ask_option_rr`, default 0.75), and optional reject of
+  `delta_out_of_band` (`reject_delta_out_of_band`, default false).
+- `last_entry_time` (14:45 IST) and `last_entry_time_expiry` (14:15) so new
+  trades are not opened near the close; `square_off_time` stays 15:20.
+
 ### Changed
 - Additional whipsaw tracking also arms on **Case 1 / Case 2** (not only ORB confirm /
   trap reverse-retest). Same level+direction is not double-armed. If a parent is

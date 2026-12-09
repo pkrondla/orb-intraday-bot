@@ -127,6 +127,10 @@ class RiskEngine:
         available_margin_inr: float | None = None,
         required_margin_inr: float | None = None,
         price_sane: bool = True,
+        ask_slip_points: float | None = None,
+        ask_option_rr: float | None = None,
+        ask_option_rr_missing: bool = False,
+        delta_out_of_band: bool = False,
     ) -> RiskDecision:
         if self.state.halted:
             return RiskDecision.deny(f"halted: {self.state.halt_reason}")
@@ -151,6 +155,25 @@ class RiskEngine:
             return RiskDecision.deny(f"option spread {option_spread_pct:.2%}")
         if not price_sane:
             return RiskDecision.deny("price sanity check failed")
+        if self.limits.reject_delta_out_of_band and delta_out_of_band:
+            return RiskDecision.deny("delta out of band")
+        max_slip = self.limits.max_entry_slip_option_points
+        if (
+            max_slip > 0
+            and ask_slip_points is not None
+            and ask_slip_points > max_slip + 1e-9
+        ):
+            return RiskDecision.deny(
+                f"ask slip {ask_slip_points:.2f} pts (max {max_slip:g})"
+            )
+        min_rr = self.limits.min_ask_option_rr
+        if min_rr > 0:
+            if ask_option_rr_missing:
+                return RiskDecision.deny("ask option R:R n/a (ask through plan SL)")
+            if ask_option_rr is not None and ask_option_rr + 1e-9 < min_rr:
+                return RiskDecision.deny(
+                    f"ask option R:R {ask_option_rr:.2f} (min {min_rr:g})"
+                )
         if (
             available_margin_inr is not None
             and required_margin_inr is not None

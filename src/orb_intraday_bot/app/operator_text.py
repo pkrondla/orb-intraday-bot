@@ -150,7 +150,8 @@ def mode_text(
         else "Session executor: none (paper, or no session running)",
         "Trading today: STOPPED by /stop" if stopped_today else "Trading today: on",
         f"Orders: product {limits.product}, max {limits.max_lots_per_trade} lot(s) per trade, "
-        f"square-off {limits.square_off_time}",
+        f"last-entry {limits.last_entry_time} "
+        f"(expiry {limits.last_entry_time_expiry}), square-off {limits.square_off_time}",
     ]
     return "\n".join(lines)
 
@@ -241,9 +242,12 @@ def risk_text(risk: RiskEngine, *, stopped_today: bool) -> str:
         f"{rs(loss_limit)} = {limits.daily_loss_limit_pct:.1%} of {rs(risk.capital_inr)})",
         f"Loss streak: {s.loss_streak} (halts at {limits.loss_streak_halt})",
         f"Per trade: max {limits.max_lots_per_trade} lot(s), option spread at most "
-        f"{limits.max_option_spread_pct:.1%}, data at most {limits.max_data_staleness_sec}s old",
+        f"{limits.max_option_spread_pct:.1%}, ask slip at most "
+        f"{limits.max_entry_slip_option_points:g} pts, min ask R:R "
+        f"{limits.min_ask_option_rr:g}, data at most {limits.max_data_staleness_sec}s old",
         f"Orders: {limits.product}, entry limit +{limits.entry_price_protection_pct:.1%} "
-        f"for {limits.entry_fill_timeout_sec:.0f}s then cancel, square-off "
+        f"for {limits.entry_fill_timeout_sec:.0f}s then cancel, last-entry "
+        f"{limits.last_entry_time} (expiry {limits.last_entry_time_expiry}), square-off "
         f"{limits.square_off_time}",
     ]
     return "\n".join(lines)

@@ -47,7 +47,13 @@ from orb_intraday_bot.execution.venue import ExecutionVenue
 from orb_intraday_bot.options.pricing import OptionPlan
 from orb_intraday_bot.paper.models import ExitReason, Position
 from orb_intraday_bot.paper.ports import EntryExecution, ExitExecution, StopFill
+from orb_intraday_bot.options.selector import FLAG_DELTA_OUT_OF_BAND
 from orb_intraday_bot.risk.engine import RiskEngine
+from orb_intraday_bot.risk.entry_quality import (
+    ask_option_rr,
+    ask_slip_points,
+    entry_quality_denial,
+)
 from orb_intraday_bot.risk.limits import RiskLimits
 from orb_intraday_bot.runtime.logs import log_event
 from orb_intraday_bot.storage.store import TradeStore
@@ -151,20 +157,39 @@ class LiveExecutor:
         assert quote is not None and quote.ask is not None          # for the type checker
         price_sane = quote.ask <= plan.entry_ltp * (1 + protection)
         limit_price = round_up_to_tick(quote.ask * (1 + protection), tick)
+        slip = ask_slip_points(quote.ask, plan.entry_ltp)
+        rr = ask_option_rr(quote.ask, plan.sl, plan.t1)
         margin = self._safe_margin()
-        decision = (
-            self._risk.check_entry(
+        delta_oob = FLAG_DELTA_OUT_OF_BAND in plan.flags
+        if self._risk is not None:
+            decision = self._risk.check_entry(
                 lots=lots,
                 option_spread_pct=quote.spread_pct,
                 available_margin_inr=margin,
                 required_margin_inr=limit_price * quantity,
                 price_sane=price_sane,
+                ask_slip_points=slip,
+                ask_option_rr=rr,
+                ask_option_rr_missing=rr is None,
+                delta_out_of_band=delta_oob,
             )
-            if self._risk is not None
-            else None
-        )
-        if decision is not None and not decision.allowed:
-            self._veto(signal_id, symbol, decision.reason)
+            if not decision.allowed:
+                self._veto(signal_id, symbol, decision.reason)
+        else:
+            denied = entry_quality_denial(
+                ask=quote.ask,
+                plan_entry=plan.entry_ltp,
+                plan_sl=plan.sl,
+                plan_t1=plan.t1,
+                max_slip_points=self._limits.max_entry_slip_option_points,
+                min_rr=self._limits.min_ask_option_rr,
+                delta_out_of_band=delta_oob,
+                reject_delta_out_of_band=self._limits.reject_delta_out_of_band,
+            )
+            if denied is not None:
+                self._veto(signal_id, symbol, denied)
+            if not price_sane:
+                self._veto(signal_id, symbol, "price sanity check failed")
 
         intent = OrderIntent(
             signal_id=signal_id,

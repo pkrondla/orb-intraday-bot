@@ -167,8 +167,12 @@ Per trade:
    cancels the net, sells with a limit just under the bid, waits 6 s, then sells at market. It
    never sells while it cannot confirm the net is gone. If the net itself was executed, that is
    booked as `BROKER_STOP`.
-4. **Square-off.** At `square_off_time` (15:20) every executed position is closed and no new
-   entry is taken. Paper positions keep the 15:30 close.
+4. **Last entry / square-off.** No new entries after `last_entry_time` (14:45 IST; on a weekly
+   option expiry session, `last_entry_time_expiry` 14:15). At `square_off_time` (15:20) every
+   executed position is closed and no new entry is taken. Paper positions keep the 15:30 close.
+   Live/dry-run entries also reject a wide option spread, ask slip above
+   `max_entry_slip_option_points`, ask-based option R:R below `min_ask_option_rr`, or
+   `delta_out_of_band` when `reject_delta_out_of_band` is on.
 5. **Reconciliation.** Every minute the bot compares what it thinks it holds with the broker (in
    a dry run: with the simulated ledger). A mismatch **blocks new entries and alerts, and never
    sells anything**. A buy that filled with no position on record is also reported.

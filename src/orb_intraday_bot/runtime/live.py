@@ -19,6 +19,8 @@ What it does, in plain terms:
 - Paper mode never places an order. With an executor (the dry run, or live trading when armed
   today) each entry and exit goes through the same order pipeline; only the final broker call
   differs. At the square-off time (15:20) those positions are closed and no entry is opened.
+- New entries stop at last_entry_time (earlier on a weekly option expiry session), so a trade is
+  not opened with only minutes left before square-off.
 """
 
 from __future__ import annotations
@@ -112,6 +114,8 @@ class LiveRunner:
         on_open: PositionHook | None = None,
         on_close: PositionHook | None = None,
         square_off_at: time | None = None,
+        last_entry_at: time | None = None,
+        last_entry_expiry_at: time | None = None,
         on_idle: Callable[[], None] | None = None,
     ) -> None:
         self._cfg = config
@@ -121,6 +125,8 @@ class LiveRunner:
         self._on_open = on_open
         self._on_close = on_close
         self._square_off_at = square_off_at
+        self._last_entry_at = last_entry_at
+        self._last_entry_expiry_at = last_entry_expiry_at
         self._on_levels = on_levels
         self._entries_allowed = entries_allowed or (lambda: True)
         self._flatten_requested = flatten_requested or (lambda: False)
@@ -135,6 +141,8 @@ class LiveRunner:
         self._watchdog = Watchdog(notifier, config.runtime.stall_alert_sec)
         self._day: TradingDay | None = None
         self._contract: FuturesContract | None = None
+        self._session_day: date | None = None
+        self._option_expiry_session = False
         self._last_poll: datetime | None = None
         self._status = "starting"
         self._flatten_announced = False
@@ -222,6 +230,8 @@ class LiveRunner:
             except OSError as exc:            # a record for replay; never worth stopping a run
                 log.warning("could not save the pivot inputs: %s", exc)
         self._contract = contract
+        self._session_day = day
+        self._option_expiry_session = self._detect_option_expiry_session(day)
         trading = TradingDay(
             cfg, day, contract.trading_symbol, pivots, OptionPlanner(cfg, self._source),
             self._store,
@@ -302,7 +312,12 @@ class LiveRunner:
         now = self._clock.now()
         age = (now - (candle.start + _CANDLE)).total_seconds()
         fresh = age <= self._cfg.runtime.max_signal_age_sec
-        allow = fresh and self._entries_allowed() and not self._past_square_off()
+        allow = (
+            fresh
+            and self._entries_allowed()
+            and not self._past_square_off()
+            and not self._past_last_entry()
+        )
         report = trading.on_candle(candle, allow_open=allow, catch_up=not fresh)
         self._maybe_square_off(trading)
         self._out(format_candle_report(report))
@@ -386,6 +401,31 @@ class LiveRunner:
         if self._executor is None or self._square_off_at is None or not self._executor_enabled():
             return False
         return self._clock.now().astimezone(IST).time() >= self._square_off_at
+
+    def _last_entry_cutoff(self) -> time | None:
+        """Clock after which no new trades open (paper or live)."""
+        if self._option_expiry_session and self._last_entry_expiry_at is not None:
+            return self._last_entry_expiry_at
+        return self._last_entry_at
+
+    def _past_last_entry(self) -> bool:
+        cutoff = self._last_entry_cutoff()
+        if cutoff is None:
+            return False
+        return self._clock.now().astimezone(IST).time() >= cutoff
+
+    def _detect_option_expiry_session(self, day: date) -> bool:
+        """True when `day` is a listed weekly option expiry (even though we trade next week)."""
+        fetch = getattr(self._source, "option_expiries", None)
+        if not callable(fetch):
+            return False
+        try:
+            return day in fetch(day)
+        except Exception as exc:
+            if must_halt(exc):
+                raise
+            log.warning("option expiry lookup failed: %s", exc)
+            return False
 
     def _maybe_square_off(self, trading: TradingDay) -> None:
         """At the square-off time close every position that holds real or dry-run orders.
@@ -593,11 +633,22 @@ class LiveRunner:
             mode_label = "PAPER MODE (no orders are ever placed)"
         else:
             mode_label = describe_order_mode(executor.mode)
+        cutoff = self._last_entry_cutoff()
+        cutoff_note = ""
+        if cutoff is not None:
+            label = "expiry last-entry" if self._option_expiry_session else "last-entry"
+            cutoff_note = f"; {label} {cutoff.strftime('%H:%M')}"
+        square = (
+            f"; square-off {self._square_off_at.strftime('%H:%M')}"
+            if self._square_off_at is not None and executor is not None
+            else ""
+        )
         lines = [
             f"ORB Intraday Bot v{__version__} - {mode_label}",
             f"  {contract.trading_symbol} (expiry {contract.expiry}, lot {contract.lot_size}); "
             f"pivots from {levels.day} ({levels.describe()}): S1 {s1:.1f}, R1 {r1:.1f}",
-            f"  rules {fp.strategy} (assumptions {fp.assumptions}, runtime {fp.runtime})",
+            f"  rules {fp.strategy} (assumptions {fp.assumptions}, runtime {fp.runtime})"
+            f"{cutoff_note}{square}",
         ]
         if restored:
             lines.append(f"  restored {len(restored)} open position(s) from the database")

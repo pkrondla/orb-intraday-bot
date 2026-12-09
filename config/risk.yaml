@@ -9,10 +9,15 @@ loss_streak_halt: 3
 max_option_spread_pct: 0.05         # reject if (ask-bid)/mid above this (when quotes available)
 max_data_staleness_sec: 120
 square_off_time: "15:20"            # MIS square-off before close
+last_entry_time: "14:45"            # no new entries after this (IST); square-off still 15:20
+last_entry_time_expiry: "14:15"     # weekly option expiry session (today is an expiry date)
 product: MIS
 entry_order_type: LIMIT
 entry_price_protection_pct: 0.02    # buy limit = ask * (1 + this); skip if ask is already above
                                     # plan price * (1 + this)
+max_entry_slip_option_points: 5.0   # reject if live ask is more than this many pts above plan LTP
+min_ask_option_rr: 0.75             # reject if ask vs planned option SL/T1 yields R:R below this
+reject_delta_out_of_band: false     # true = skip strikes outside the 0.50–0.60 delta band
 
 # How orders are worked. The dry run uses exactly the same values.
 entry_fill_timeout_sec: 10          # not filled by then: cancel and skip the trade (never chase)

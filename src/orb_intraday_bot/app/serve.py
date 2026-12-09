@@ -846,6 +846,8 @@ def run_one_session(
         on_open=on_open,
         on_close=on_close,
         square_off_at=parse_clock_time(state.risk.limits.square_off_time),
+        last_entry_at=parse_clock_time(state.risk.limits.last_entry_time),
+        last_entry_expiry_at=parse_clock_time(state.risk.limits.last_entry_time_expiry),
         on_idle=on_idle,
     )
     state.runner = runner
