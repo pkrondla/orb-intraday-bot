@@ -31,7 +31,7 @@ from orb_intraday_bot.runtime.alerts import Alerts
 from orb_intraday_bot.runtime.calendar import is_trading_day
 from orb_intraday_bot.runtime.holiday_overrides import active_holidays
 from orb_intraday_bot.runtime.monitor import ACTIVE_STATUSES, ALIVE_WITHIN_SEC, read_heartbeat
-from orb_intraday_bot.runtime.notify import Notifier, build_notifier
+from orb_intraday_bot.runtime.notify import Notifier, build_routed_notifier, send_reply
 from orb_intraday_bot.runtime.telegram_commands import (
     Command,
     CommandBus,
@@ -180,7 +180,7 @@ def watchdog_loop(
 ) -> int:
     clock = clock or SystemClock()
     sleep = sleep or time.sleep
-    notifier = notifier or build_notifier(ctx.settings, async_outbox=False)
+    notifier = notifier or build_routed_notifier(ctx.settings, async_outbox=False)
     alerts = Alerts(notifier)
     last_alerted: datetime | None = None
     iterations = 0
@@ -188,7 +188,7 @@ def watchdog_loop(
     poller: TelegramCommandPoller | None = None
 
     def reply(text: str) -> None:
-        notifier.send(text)
+        send_reply(notifier, text)
 
     def stop_poller() -> None:
         nonlocal poller

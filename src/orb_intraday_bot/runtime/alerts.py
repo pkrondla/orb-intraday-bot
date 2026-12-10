@@ -22,7 +22,7 @@ from orb_intraday_bot.core.models import Zone
 from orb_intraday_bot.core.signals import PatternKind
 from orb_intraday_bot.paper.exits import ExitEvent
 from orb_intraday_bot.runtime.day import CandleReport, SignalOutcome
-from orb_intraday_bot.runtime.notify import Notifier, as_telegram_html
+from orb_intraday_bot.runtime.notify import Notifier, as_telegram_html, send_reply
 from orb_intraday_bot.runtime.report import (
     format_candle_report,
     format_exit_alert,
@@ -188,3 +188,7 @@ class Alerts:
 
     def order_event(self, text: str) -> None:
         self._notifier.send(text)
+
+    def operator_note(self, text: str) -> None:
+        """Limits, command audit, and other text that must not reach the alert channel."""
+        send_reply(self._notifier, text)

@@ -294,7 +294,7 @@ def cmd_flatten(_: argparse.Namespace) -> int:
 
 
 def cmd_check(args: argparse.Namespace) -> int:
-    from orb_intraday_bot.runtime.notify import NullNotifier, build_notifier
+    from orb_intraday_bot.runtime.notify import NullNotifier, build_admin_notifier, build_notifier
 
     ctx = load_context()
     print("ORB Intraday Bot - connection check (read-only)")
@@ -311,12 +311,20 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 1
     failures = sum(1 for s in steps if not s.ok)
     notifier = build_notifier(ctx.settings)
+    admin = build_admin_notifier(ctx.settings, alerts=notifier)
     if isinstance(notifier, NullNotifier):
         print("  --    telegram: not configured (optional)")
     else:
-        print("  OK    telegram: configured")
+        alert_chat = ctx.settings.telegram_alert_chat_id.strip() or ctx.settings.telegram_chat_id
+        commands = ""
+        if admin is not notifier:
+            commands = f"; commands stay on chat {ctx.settings.telegram_chat_id}"
+        print(f"  OK    telegram: alerts to chat {alert_chat}{commands}")
         if args.send_test_alert:
-            if notifier.send("ORB bot: test alert. Telegram is working."):
+            sent = notifier.send("ORB bot: test alert. Telegram is working.")
+            if admin is not notifier:
+                sent = admin.send("ORB bot: command chat is working.") and sent
+            if sent:
                 print("        test alert sent")
             else:
                 print("  FAIL  telegram: send failed (see URLError/HTTP above)")

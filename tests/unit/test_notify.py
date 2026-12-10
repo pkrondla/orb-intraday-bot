@@ -9,9 +9,12 @@ from orb_intraday_bot.config.settings import Settings
 from orb_intraday_bot.runtime.notify import (
     CompositeNotifier,
     NullNotifier,
+    ReplyRouter,
     TelegramNotifier,
     as_telegram_html,
     build_notifier,
+    build_routed_notifier,
+    send_reply,
     split_message,
 )
 
@@ -190,7 +193,117 @@ def test_build_notifier_telegram_when_configured() -> None:
     from pydantic import SecretStr
 
     settings = Settings.model_construct(
-        telegram_bot_token=SecretStr("abc"), telegram_chat_id="99"
+        telegram_bot_token=SecretStr("abc"), telegram_chat_id="99", telegram_alert_chat_id=""
     )
     n = build_notifier(settings, async_outbox=False)
     assert isinstance(n, TelegramNotifier)
+    assert n._chat_id == "99"
+
+
+def test_alert_chat_id_strips_like_the_admin_chat() -> None:
+    settings = Settings(
+        _env_file=None,  # type: ignore[call-arg]
+        TELEGRAM_CHAT_ID=' "42" ',
+        TELEGRAM_ALERT_CHAT_ID=" -100555 ",
+    )
+    assert settings.telegram_chat_id == "42"
+    assert settings.telegram_alert_chat_id == "-100555"
+    blank = Settings(_env_file=None, TELEGRAM_ALERT_CHAT_ID="  ")  # type: ignore[call-arg]
+    assert blank.telegram_alert_chat_id == ""
+
+
+def test_unset_alert_chat_uses_the_admin_chat() -> None:
+    from pydantic import SecretStr
+
+    settings = Settings.model_construct(
+        telegram_bot_token=SecretStr("abc"),
+        telegram_chat_id="111",
+        telegram_alert_chat_id="",
+    )
+    routed = build_routed_notifier(settings, async_outbox=False)
+    assert isinstance(routed, TelegramNotifier)
+    assert routed._chat_id == "111"
+
+
+def test_alert_chat_is_separate_from_command_replies() -> None:
+    from pydantic import SecretStr
+
+    settings = Settings.model_construct(
+        telegram_bot_token=SecretStr("abc"),
+        telegram_chat_id="111",
+        telegram_alert_chat_id="-100222",
+    )
+    routed = build_routed_notifier(settings, async_outbox=False)
+    assert isinstance(routed, ReplyRouter)
+    assert isinstance(routed._alerts, TelegramNotifier)
+    assert isinstance(routed._admin, TelegramNotifier)
+    assert routed._alerts._chat_id == "-100222"
+    assert routed._admin._chat_id == "111"
+
+    sent: list[tuple[str, str]] = []
+
+    class Capture:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+        def send(self, text: str) -> bool:
+            sent.append((self.name, text))
+            return True
+
+        def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+            sent.append((self.name, filename))
+            return True
+
+    router = ReplyRouter(Capture("alert"), Capture("admin"))
+    router.send("opened")
+    send_reply(router, "limits")
+    assert router.send_document("trades.csv", b"a", "cap") is True
+    assert sent == [("alert", "opened"), ("admin", "limits"), ("admin", "trades.csv")]
+
+
+def test_reply_falls_back_to_send_when_there_is_one_chat() -> None:
+    class Plain:
+        def __init__(self) -> None:
+            self.messages: list[str] = []
+
+        def send(self, text: str) -> bool:
+            self.messages.append(text)
+            return True
+
+    plain = Plain()
+    assert send_reply(plain, "hi") is True
+    assert plain.messages == ["hi"]
+    assert ReplyRouter(plain, plain).send_document("a.csv", b"a", "c") is False
+
+
+def test_router_closes_both_chats() -> None:
+    closed: list[float] = []
+
+    class Closer:
+        def send(self, text: str) -> bool:
+            return True
+
+        def close(self, timeout: float = 5.0) -> None:
+            closed.append(timeout)
+
+    class Silent:
+        def send(self, text: str) -> bool:
+            return True
+
+    ReplyRouter(Closer(), Silent()).close(1.5)
+    assert closed == [1.5]
+
+
+def test_alert_chat_without_an_admin_chat_drops_replies() -> None:
+    from pydantic import SecretStr
+
+    settings = Settings.model_construct(
+        telegram_bot_token=SecretStr("abc"),
+        telegram_chat_id="",
+        telegram_alert_chat_id="-100222",
+    )
+    routed = build_routed_notifier(settings, async_outbox=False)
+    assert isinstance(routed, ReplyRouter)
+    assert isinstance(routed._alerts, TelegramNotifier)
+    assert routed._alerts._chat_id == "-100222"
+    assert isinstance(routed._admin, NullNotifier)

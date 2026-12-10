@@ -7,6 +7,7 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 ## [Unreleased]
 
 ### Added
+- `TELEGRAM_ALERT_CHAT_ID`: trade alerts go to that channel. `TELEGRAM_CHAT_ID` stays the private chat for commands and replies. Unset, alerts keep using the private chat.
 - Live/dry-run entry quality gates: max ask slip vs plan LTP
   (`max_entry_slip_option_points`, default 5), min ask-based option R:R
   (`min_ask_option_rr`, default 0.75), and optional reject of

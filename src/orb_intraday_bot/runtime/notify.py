@@ -1,7 +1,9 @@
 """Alerts. Optional Telegram, never able to stop or slow the bot.
 
-Telegram is off unless TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set. A failed send is logged
-and ignored. Sends go through a bounded outbox so the trading loop never waits on the network.
+Telegram is off unless TELEGRAM_BOT_TOKEN and a chat id are set. Trade alerts use
+TELEGRAM_ALERT_CHAT_ID when it is set, and TELEGRAM_CHAT_ID otherwise. Command replies always
+use TELEGRAM_CHAT_ID. A failed send is logged and ignored. Sends go through a bounded outbox
+so the trading loop never waits on the network.
 """
 
 from __future__ import annotations
@@ -310,10 +312,87 @@ class CompositeNotifier:
         return ok
 
 
+class ReplyRouter:
+    """Trade alerts on one chat, command replies and files on the admin chat."""
+
+    def __init__(self, alerts: Notifier, admin: Notifier) -> None:
+        self._alerts = alerts
+        self._admin = admin
+
+    def send(self, text: str) -> bool:
+        return self._alerts.send(text)
+
+    def reply(self, text: str) -> bool:
+        return self._admin.send(text)
+
+    def send_document(self, filename: str, content: bytes, caption: str) -> bool:
+        send = getattr(self._admin, "send_document", None)
+        if not callable(send):
+            return False
+        return bool(send(filename, content, caption))
+
+    def close(self, timeout: float = 5.0) -> None:
+        for notifier in (self._alerts, self._admin):
+            close = getattr(notifier, "close", None)
+            if callable(close):
+                close(timeout)
+
+
+def send_reply(notifier: Notifier, text: str) -> bool:
+    """Command and operator text. A router posts it to the admin chat."""
+    reply = getattr(notifier, "reply", None)
+    if callable(reply):
+        return bool(reply(text))
+    return bool(notifier.send(text))
+
+
+def _telegram_token(settings: Settings) -> str:
+    return settings.telegram_bot_token.get_secret_value().strip()
+
+
+def _admin_chat(settings: Settings) -> str:
+    return settings.telegram_chat_id.strip()
+
+
+def _alert_chat(settings: Settings) -> str:
+    """Alert channel when set, otherwise the admin chat."""
+    return settings.telegram_alert_chat_id.strip() or _admin_chat(settings)
+
+
 def build_notifier(settings: Settings, *, async_outbox: bool = False) -> Notifier:
-    """Build a notifier. CLI is sync; the serve loop passes async_outbox=True."""
-    token = settings.telegram_bot_token.get_secret_value().strip()
-    chat = settings.telegram_chat_id
+    """Trade alerts. CLI is sync; the serve loop passes async_outbox=True."""
+    token = _telegram_token(settings)
+    chat = _alert_chat(settings)
     if token and chat:
         return TelegramNotifier(token, chat, async_outbox=async_outbox)
     return NullNotifier()
+
+
+def build_admin_notifier(
+    settings: Settings,
+    *,
+    async_outbox: bool = False,
+    alerts: Notifier | None = None,
+) -> Notifier:
+    """Command replies. The same object as `alerts` when both chats are one chat."""
+    admin = _admin_chat(settings)
+    if alerts is not None and admin == _alert_chat(settings):
+        return alerts
+    token = _telegram_token(settings)
+    if token and admin:
+        return TelegramNotifier(token, admin, async_outbox=async_outbox)
+    return NullNotifier()
+
+
+def build_routed_notifier(settings: Settings, *, async_outbox: bool = False) -> Notifier:
+    """Alerts and replies. One notifier when TELEGRAM_ALERT_CHAT_ID is unset or equal."""
+    alerts = build_notifier(settings, async_outbox=async_outbox)
+    admin = build_admin_notifier(settings, async_outbox=async_outbox, alerts=alerts)
+    if admin is alerts:
+        return alerts
+    log.info(
+        "Telegram alerts go to chat %s; command replies stay on chat %s",
+        _alert_chat(settings),
+        _admin_chat(settings),
+    )
+    return ReplyRouter(alerts, admin)

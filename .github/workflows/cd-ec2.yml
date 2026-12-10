@@ -16,7 +16,8 @@ jobs:
     steps:
       # Secrets: WINRM_PASSWORD, GH_PAT, GROWW_TOTP_TOKEN, GROWW_TOTP_SECRET,
       #          TELEGRAM_BOT_TOKEN
-      # Variables: WINRM_HOST, WINRM_USERNAME, TELEGRAM_CHAT_ID, LIVE_MODE (optional),
+      # Variables: WINRM_HOST, WINRM_USERNAME, TELEGRAM_CHAT_ID, TELEGRAM_ALERT_CHAT_ID
+      #            (optional channel for trade alerts), LIVE_MODE (optional),
       #            LIVE_ARMED, DRY_RUN (default true), HEALTHCHECK_URL (optional),
       #            CAPITAL_INR, RISK_PER_TRADE_PCT, DAILY_LOSS_LIMIT_PCT, MAX_LOTS_PER_TRADE,
       #            R_LADDER_ARM
@@ -68,6 +69,7 @@ jobs:
           GROWW_TOTP_SECRET: ${{ secrets.GROWW_TOTP_SECRET }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ vars.TELEGRAM_CHAT_ID || secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ALERT_CHAT_ID: ${{ vars.TELEGRAM_ALERT_CHAT_ID || secrets.TELEGRAM_ALERT_CHAT_ID }}
           HEALTHCHECK_URL: ${{ vars.HEALTHCHECK_URL || '' }}
           LIVE_MODE: ${{ vars.LIVE_MODE || 'paper' }}
           LIVE_ARMED: ${{ vars.LIVE_ARMED || 'false' }}
@@ -143,6 +145,7 @@ jobs:
               "DATA_DIR=data",
               f"TELEGRAM_BOT_TOKEN={clean('TELEGRAM_BOT_TOKEN')}",
               f"TELEGRAM_CHAT_ID={clean('TELEGRAM_CHAT_ID')}",
+              f"TELEGRAM_ALERT_CHAT_ID={clean('TELEGRAM_ALERT_CHAT_ID')}",
               f"HEALTHCHECK_URL={clean('HEALTHCHECK_URL')}",
               f"LIVE_MODE={clean('LIVE_MODE')}",
               f"LIVE_ARMED={clean('LIVE_ARMED')}",
@@ -237,7 +240,8 @@ jobs:
           bot_id = token.split(":", 1)[0] if token else "(empty)"
           print(
               f"Host Telegram bot id (token prefix): {bot_id}; "
-              f"TELEGRAM_CHAT_ID={clean('TELEGRAM_CHAT_ID') or '(empty)'}"
+              f"TELEGRAM_CHAT_ID={clean('TELEGRAM_CHAT_ID') or '(empty)'}; "
+              f"TELEGRAM_ALERT_CHAT_ID={clean('TELEGRAM_ALERT_CHAT_ID') or '(empty)'}"
           )
 
           for i, line in enumerate(env_lines, start=1):

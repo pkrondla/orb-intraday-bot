@@ -33,9 +33,13 @@ class Settings(BaseSettings):
     strategy_config_path: Path = Field(
         default=Path("config/default.yaml"), alias="STRATEGY_CONFIG_PATH"
     )
-    # Optional Telegram alerts. Leave empty to disable. Only trade alerts and summaries are sent.
+    # Optional Telegram. Leave the token empty to disable.
+    # TELEGRAM_CHAT_ID is the private admin chat: commands are accepted only there, and
+    # command replies stay there. TELEGRAM_ALERT_CHAT_ID is a channel for trade alerts.
+    # Leave the alert id empty and alerts use the admin chat (the previous behaviour).
     telegram_bot_token: SecretStr = Field(default=SecretStr(""), alias="TELEGRAM_BOT_TOKEN")
     telegram_chat_id: str = Field(default="", alias="TELEGRAM_CHAT_ID")
+    telegram_alert_chat_id: str = Field(default="", alias="TELEGRAM_ALERT_CHAT_ID")
     # Optional dead-man ping URL (e.g. healthchecks.io). Watchdog hits it when healthy.
     healthcheck_url: str = Field(default="", alias="HEALTHCHECK_URL")
     # paper | shadow | live. Live still needs LIVE_ARMED and credentials.
@@ -70,7 +74,7 @@ class Settings(BaseSettings):
     def _empty_is_unset(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value
 
-    @field_validator("telegram_chat_id", mode="before")
+    @field_validator("telegram_chat_id", "telegram_alert_chat_id", mode="before")
     @classmethod
     def _strip_chat_id(cls, value: object) -> object:
         if not isinstance(value, str):

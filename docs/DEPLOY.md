@@ -36,7 +36,8 @@ If you rename the environment, change `environment:` in `.github/workflows/cd-ec
 |---|---|
 | `WINRM_HOST` | Public IP or DNS of the EC2 instance |
 | `WINRM_USERNAME` | Windows user (for example `Administrator`) |
-| `TELEGRAM_CHAT_ID` | Your Telegram chat id |
+| `TELEGRAM_CHAT_ID` | Private chat id. Commands are accepted only here, and replies stay here |
+| `TELEGRAM_ALERT_CHAT_ID` | Optional channel id for trade alerts (`-100…`). Empty sends alerts to `TELEGRAM_CHAT_ID` |
 | `LIVE_MODE` | `paper` (default), `shadow`, or `live` |
 | `LIVE_ARMED` | `false` until you intentionally switch the live pipeline on (also needed for the dry run) |
 | `DRY_RUN` | `true` (default): the whole live pipeline, but no order is sent to the broker. `false`: real orders |
@@ -112,6 +113,10 @@ Logs: `C:\orb-bot\logs\orb-bot.log`, `orb-bot-error.log`, `orb-watch.log`.
 ## Telegram
 
 Create a **new** bot with @BotFather (do not reuse the Groww bot token). Message it once,
-then read your chat id from `https://api.telegram.org/bot<token>/getUpdates`. Commands:
+then read your private chat id from `https://api.telegram.org/bot<token>/getUpdates` and set
+`TELEGRAM_CHAT_ID`. To share trade alerts, create a private channel, add the bot as an admin
+with **Post messages**, and set `TELEGRAM_ALERT_CHAT_ID` to the channel id (`-100…`, from the
+Telegram Web address bar). Commands stay in the private chat. Leave the alert id empty and
+alerts use the private chat. Commands:
 
 `/help` lists them; the full list is in `docs/RUNBOOK.md`. Status: `/status` `/mode` `/version` `/risk` `/funds` `/log`. Today: `/today` `/pnl` `/positions` `/progress` `/signals` `/orders` `/levels` `/report` `/export`. Control: `/stop` `/start` `/start service` `/exit` `/flatten` `/rearm` `/reconcile` `/clearhalt` `/restart` `/shutdown` `/dryrun`. Limits: `/limits` `/capital` `/riskpct` `/dailyloss` `/maxlots`.

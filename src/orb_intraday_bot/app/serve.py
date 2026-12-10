@@ -55,7 +55,7 @@ from orb_intraday_bot.runtime.limit_overrides import (
 )
 from orb_intraday_bot.runtime.live import LiveRunner, RunOutcome
 from orb_intraday_bot.runtime.logs import log_event, new_run_id
-from orb_intraday_bot.runtime.notify import Notifier, build_notifier
+from orb_intraday_bot.runtime.notify import Notifier, build_routed_notifier, send_reply
 from orb_intraday_bot.runtime.output import configure_logging, make_output
 from orb_intraday_bot.runtime.setup_overrides import SetupControls, parse_on_off
 from orb_intraday_bot.runtime.telegram_commands import (
@@ -559,18 +559,18 @@ def _handle_action_command(
                 if part
             )
             state.risk.clear_halt()
-            alerts.order_event(f"ORB bot: {what} cleared by the operator.")
+            alerts.operator_note(f"ORB bot: {what} cleared by the operator.")
             reply(f"Cleared {what}. New entries are allowed again (the limits still apply).")
     elif kind is CommandKind.RESTART:
         write_service_off(ctx.data_dir, False)
-        alerts.order_event("ORB bot: restart requested by the operator.")
+        alerts.operator_note("ORB bot: restart requested by the operator.")
         reply("Restarting the OrbBot service. Open positions and their broker stops are kept.")
         state.stop_requested = True
         if runner is not None:
             runner.request_stop()
     elif kind is CommandKind.SHUTDOWN:
         write_service_off(ctx.data_dir, True)
-        alerts.order_event(
+        alerts.operator_note(
             "ORB bot: shutdown requested by the operator. The service will stay down."
         )
         reply(ot.shutdown_reply(ctx.data_dir, now))
@@ -842,7 +842,7 @@ def run_one_session(
             alerts.kill_switch(state.risk.state.halt_reason)
 
     def reply(text: str) -> None:
-        notifier.send(text)
+        send_reply(notifier, text)
 
     def on_idle() -> None:
         drain_commands(ctx, alerts, state, reply, clock.now())
@@ -852,7 +852,7 @@ def run_one_session(
             ctx.settings,
             trading_credentials_present=ctx.settings.has_trading_credentials(),
         )
-        alerts.order_event(f"Running as PAPER: {decision.reason}.")
+        alerts.operator_note(f"Running as PAPER: {decision.reason}.")
     def entries_allowed() -> bool:
         if state.bus.is_stopped(today) or state.risk.state.halted:
             return False
@@ -1020,7 +1020,7 @@ def serve_loop(
     log_dir.mkdir(parents=True, exist_ok=True)
     configure_logging(log_dir, clock.now().astimezone(IST).date(), new_run_id(clock.now()))
     log.info("serve starting")
-    notifier = notifier or build_notifier(ctx.settings, async_outbox=True)
+    notifier = notifier or build_routed_notifier(ctx.settings, async_outbox=True)
     session = session or run_one_session
     alerts = Alerts(notifier)
     risk = RiskEngine(
@@ -1045,7 +1045,7 @@ def serve_loop(
         mode += f" [DRY_RUN {source_text(ctx.settings, ctx.data_dir)}]"
 
     def reply(text: str) -> None:
-        notifier.send(text)
+        send_reply(notifier, text)
 
     poller: TelegramCommandPoller | None = build_command_poller(ctx.settings, state.bus, reply)
     if poller is not None:
@@ -1053,16 +1053,16 @@ def serve_loop(
 
     alerts.startup(__version__, mode, fingerprint(ctx.cfg).strategy)
     if poller is not None:
-        alerts.order_event("ORB bot: Telegram commands on. Send /help in this chat.")
+        alerts.operator_note("ORB bot: Telegram commands on. Send /help in this chat.")
     ignored = ignored_override_note(ctx.settings, ctx.data_dir)
     if ignored:
-        alerts.order_event(f"ORB bot: {ignored}")
+        alerts.operator_note(f"ORB bot: {ignored}")
     notes = limit_notes + state.limits.startup_notes()
     if notes:
-        alerts.order_event("ORB bot limits: " + "; ".join(notes))
+        alerts.operator_note("ORB bot limits: " + "; ".join(notes))
     setup_msgs = setup_notes + state.setups.startup_notes()
     if setup_msgs:
-        alerts.order_event("ORB bot setups: " + "; ".join(setup_msgs))
+        alerts.operator_note("ORB bot setups: " + "; ".join(setup_msgs))
     sessions = 0
     exit_code = 0
     try:
