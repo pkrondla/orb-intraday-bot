@@ -318,10 +318,8 @@ def test_opened_telegram_label_includes_zone_and_trend() -> None:
     assert f"{zone} · no trend" in none
     # Option A: when target_zone differs, the card names the price-region targets.
     assert opened.trade.target_zone is None or opened.trade.target_zone is opened.trade.zone
-    differing = replace(
-        opened,
-        trade=replace(opened.trade, target_zone=Zone.BULLISH if zone != "BULLISH" else Zone.BEARISH),
-    )
+    alt_zone = Zone.BULLISH if zone != "BULLISH" else Zone.BEARISH
+    differing = replace(opened, trade=replace(opened.trade, target_zone=alt_zone))
     tagged = format_opened_alert(differing, trend="UPTREND")
     assert "targets " in tagged
     assert "UPTREND" in tagged
