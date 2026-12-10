@@ -158,13 +158,18 @@ Two or more setups in the same direction mark a trending day.
 
 ### Target (T1) and runner (T2)
 
-Targets follow the **session zone** (OR location). R is the trade's futures stop distance (usually 35).
+The **session zone** (OR location) still gates direction only. **T1/T2** follow the
+**price region at signal time** (entry vs R1/S1): entry > R1 → bullish targets;
+entry < S1 → bearish targets; else neutral. So an OR-neutral day can still take
+bullish (or bearish) targets when the signal fires beyond R1 (or S1).
 
-| Zone | T1 | T2 |
+R is the trade's futures stop distance (usually 35).
+
+| Price region at entry | T1 | T2 |
 |---|---|---|
-| **Neutral** (every setup) | **1.25R** | Nearest of `{ORL, ORH, P, S1, R1}` beyond T1; else T2 = T1 |
-| **Bullish** (longs only) | Nearest of `{ORL, ORH, R2, R3, R4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
-| **Bearish** (shorts only) | Nearest of `{ORL, ORH, S2, S3, S4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
+| **Neutral** (S1 ≤ entry ≤ R1) | **1.25R** | Nearest of `{ORL, ORH, P, S1, R1}` beyond T1; else T2 = T1 |
+| **Bullish** (entry > R1) | Nearest of `{ORL, ORH, R2, R3, R4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
+| **Bearish** (entry < S1) | Nearest of `{ORL, ORH, S2, S3, S4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
 
 **Booking:** **80% of lots at T1, 20% runner to T2** (`targets.t1_book_fraction`, default 0.8). One lot closes all at T1. Integer lots always leave at least one runner when lots ≥ 2.
 
@@ -279,7 +284,7 @@ These are intentional, because the notes win:
 9. Phase 5 decisions (stops, targets, zone filter, arbiter):
    - **ORB / R2-S2 breakout stop (notes):** candle close back through the level, or a 35-point hard stop, whichever first. Lots are sized on 35. The trade is not skipped when the level is farther than 35 or closer than 10.
    - **Touch stops (traps, structure, fake breaks)** still use the level when it is closer than 35 points, as in section 5, so their stop and lot sizing use the same distance.
-   - **T1 / T2:** by session zone (section 5). Neutral: T1 = 1.25R, T2 = nearest of ORL/ORH/P/S1/R1 beyond T1. Bullish: nearest of ORL/ORH/R2/R3/R4 at least 1R ahead, T2 = next. Bearish: nearest of ORL/ORH/S2/S3/S4 at least 1R ahead, T2 = next. No valid level → plan reject. 1R is the futures stop distance. T1 also fires `t2_proximity_points` in front (default 3).
+   - **T1 / T2:** by **price region** at entry vs R1/S1 (section 5), not OR session zone. Neutral (between S1 and R1): T1 = 1.25R, T2 = nearest of ORL/ORH/P/S1/R1 beyond T1. Bullish (entry > R1): nearest of ORL/ORH/R2/R3/R4 at least 1R ahead, T2 = next. Bearish (entry < S1): nearest of ORL/ORH/S2/S3/S4 at least 1R ahead, T2 = next. No valid level → plan reject. 1R is the futures stop distance. T1 also fires `t2_proximity_points` in front (default 3).
    - **Booking:** 80% of lots at T1, 20% runner to T2 (`targets.t1_book_fraction`). One lot closes all at T1.
    - **Broker crash net:** Groww's CE/PE trigger is `fill − 35 × max(|delta|, 1.0) − 10` option points, never tighter than the plan SL. 29 Oct 2026: a 2LL long's 35 × 0.47 net filled at −19.5 futures points. All strategy exits fire on futures.
    - **Zone filter:** session zone from OR location (section 4). Bullish → no shorts. Bearish → no longs. Neutral → both directions. Locked once OR is complete. Without previous-session pivots, the zone is neutral.

@@ -37,6 +37,11 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
   bullish T1/T2 from `{ORL, ORH, R2, R3, R4}` (≥ 1R); bearish from
   `{ORL, ORH, S2, S3, S4}`. Per-setup `target_ref` and the R2/S2 mandatory T1 ceiling
   are dropped.
+- **Option A:** T1/T2 use the **price region at entry** vs R1/S1
+  (`classify_zone(entry)`), not the locked OR session zone. OR-neutral days can
+  still take bullish (or bearish) targets when the signal is above R1 (or below
+  S1). Cards show `targets BULLISH` / `targets BEARISH` when that differs from
+  the session zone.
 - Booking is **80% at T1 / 20% runner** (`targets.t1_book_fraction`, default 0.8).
 - Golden replay: signals 545 → 558. Trades 244 → 244. Fill-points 2002.3 →
   2921.4, charges 24688.13 → 24128.02. (Whole-OR zone: more neutral days.)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from orb_intraday_bot.core.events import LevelSet
 from orb_intraday_bot.core.models import Direction, Zone
 from orb_intraday_bot.core.signals import PatternEvent, PatternKind, Setup, SetupSignal
@@ -16,6 +18,7 @@ from orb_intraday_bot.runtime.report import (
     _rr,
     _stop_risk_inr,
     format_opened_alert,
+    signal_context,
     sl_level_name,
     target_level_name,
 )
@@ -293,6 +296,15 @@ def test_pattern_decisions_are_alerted_and_noise_is_not() -> None:
     assert "CONSOLIDATION_TOUCH" not in joined
 
 
+def test_signal_context_shows_targets_when_region_differs() -> None:
+    assert signal_context("NEUTRAL", "UPTREND") == "NEUTRAL · UPTREND"
+    assert signal_context("NEUTRAL", "UPTREND", "NEUTRAL") == "NEUTRAL · UPTREND"
+    assert (
+        signal_context("NEUTRAL", "UPTREND", "BULLISH")
+        == "NEUTRAL · targets BULLISH · UPTREND"
+    )
+
+
 def test_opened_telegram_label_includes_zone_and_trend() -> None:
     opened = next(o for r in _reports() for o in r.opened)
     assert opened.trade is not None
@@ -302,6 +314,15 @@ def test_opened_telegram_label_includes_zone_and_trend() -> None:
     assert f"{opened.signal.direction.value} · {zone} · UPTREND" in card
     none = format_opened_alert(opened, trend="none")
     assert f"{zone} · no trend" in none
+    # Option A: when target_zone differs, the card names the price-region targets.
+    assert opened.trade.target_zone is None or opened.trade.target_zone is opened.trade.zone
+    differing = replace(
+        opened,
+        trade=replace(opened.trade, target_zone=Zone.BULLISH if zone != "BULLISH" else Zone.BEARISH),
+    )
+    tagged = format_opened_alert(differing, trend="UPTREND")
+    assert "targets " in tagged
+    assert "UPTREND" in tagged
 
 
 def test_alerts_copy_report_trend_onto_opened_card() -> None:

@@ -1,11 +1,13 @@
 """Pivot-zone rules from OR location (spec section 4).
 
 The session zone is fixed from where the opening range sits vs R1/S1 (whole OR
-only). Pivots stay reference for targets; entries are still OR setups. Direction:
+only). It gates direction only:
 
 - Bullish (whole OR above R1): no shorts
 - Bearish (whole OR below S1): no longs
-- Neutral: both directions; every setup uses scalp-and-run targets (T1 = 1.25R)
+- Neutral: both directions
+
+T1/T2 use the price region at signal time (entry vs R1/S1), not this OR zone.
 """
 
 from __future__ import annotations

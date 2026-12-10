@@ -1,13 +1,12 @@
-"""Market zone from where the opening range sits relative to the pivots.
+"""Session zone (OR vs R1/S1) and price-region zone (entry vs R1/S1).
 
-The session zone is fixed once ORH and ORL are both known. It does not flip when
-price later crosses R1 or S1.
-
-- Whole OR above R1 (ORL > R1) → bullish
-- Whole OR below S1 (ORH < S1) → bearish
+`classify_zone_from_or` locks the **direction filter** once ORH and ORL are known:
+- Whole OR above R1 (ORL > R1) → bullish (no shorts)
+- Whole OR below S1 (ORH < S1) → bearish (no longs)
 - Everything else → neutral
 
-`classify_zone(price, …)` remains for band labels / diagnostics only.
+`classify_zone(price, …)` is the **price region at signal time** for T1/T2
+(Option A): entry > R1 → bullish targets; entry < S1 → bearish; else neutral.
 """
 
 from __future__ import annotations
@@ -17,7 +16,12 @@ from orb_intraday_bot.indicators.pivots import Pivots
 
 
 def classify_zone(price: float, pivots: Pivots) -> Zone:
-    """Price vs R1/S1. Prefer `classify_zone_from_or` for trading decisions."""
+    """Price vs R1/S1 at signal time (Option A): drives T1/T2, not the OR direction filter.
+
+    - price > R1 → bullish targets
+    - price < S1 → bearish targets
+    - else → neutral (1.25R scalp)
+    """
     if price > pivots.r1:
         return Zone.BULLISH
     if price < pivots.s1:

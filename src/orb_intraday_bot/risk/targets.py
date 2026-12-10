@@ -1,18 +1,16 @@
-"""Target plan by session zone (OR location).
+"""Target plan by price region at signal time (entry vs R1/S1), not OR session zone.
 
-Neutral (every setup, scalp & run):
-  T1 = 1.25R, T2 = nearest of {ORL, ORH, P, S1, R1} beyond T1 (else T2 = T1).
+The OR session zone still gates direction (bullish: no shorts, etc.). Targets use
+`classify_zone(entry)`:
 
-Bullish (longs):
-  T1 = nearest of {ORL, ORH, R2, R3, R4} at least 1R ahead; else reject.
-  T2 = next level in that set beyond T1 (else T2 = T1).
+For every price region, T2 is the nearest named level at least 1R ahead of entry.
+T1 is halfway from entry to T2 (50% of the T2 distance). No qualifying level → reject.
 
-Bearish (shorts):
-  T1 = nearest of {ORL, ORH, S2, S3, S4} at least 1R ahead; else reject.
-  T2 = next level in that set beyond T1 (else T2 = T1).
+Neutral (S1 ≤ entry ≤ R1): levels {ORL, ORH, P, S1, R1}
+Bullish (entry > R1): levels {ORL, ORH, R2, R3, R4}
+Bearish (entry < S1): levels {ORL, ORH, S2, S3, S4}
 
-R is the trade's futures stop distance (`one_r`, usually 35). Levels behind the
-entry or closer than `min_stop_points` from T1 (for T2) are skipped.
+R is the trade's futures stop distance (`one_r`, usually 35).
 
 Both levels fire when the futures extreme comes within `t2_proximity_points`
 (default 3). Booking (80/20) is applied in the option plan, not here.
@@ -29,8 +27,7 @@ from orb_intraday_bot.core.ticks import futures_quote
 from orb_intraday_bot.indicators.pivots import Pivots
 from orb_intraday_bot.risk.stops import PlanError
 
-_NEUTRAL_T1_R = 1.25
-_NEUTRAL_T2_NAMES = ("ORL", "ORH", "P", "S1", "R1")
+_NEUTRAL_NAMES = ("ORL", "ORH", "P", "S1", "R1")
 _BULLISH_NAMES = ("ORL", "ORH", "R2", "R3", "R4")
 _BEARISH_NAMES = ("ORL", "ORH", "S2", "S3", "S4")
 
@@ -55,49 +52,24 @@ def plan_targets(
     zone: Zone | None = None,
     one_r: float | None = None,
 ) -> TargetPlan:
-    _ = t1_max_points  # retired: T1 is not pulled in to a max distance
+    _ = t1_max_points  # retired: T1 is half of T2, not capped
     r = float(one_r if one_r is not None else stops.hard_stop_points)
     if r <= 0:
         raise PlanError("1R must be positive")
     active_zone = zone if zone is not None else Zone.NEUTRAL
 
     if active_zone is Zone.NEUTRAL:
-        return _neutral_targets(signal, pivots, orh, orl, stops, r)
-    if active_zone is Zone.BULLISH:
-        return _level_targets(
-            signal, pivots, orh, orl, stops, r, _BULLISH_NAMES, "bullish",
-        )
-    if active_zone is Zone.BEARISH:
-        return _level_targets(
-            signal, pivots, orh, orl, stops, r, _BEARISH_NAMES, "bearish",
-        )
-    raise PlanError(f"unknown zone {active_zone!r}")
+        names, label = _NEUTRAL_NAMES, "neutral"
+    elif active_zone is Zone.BULLISH:
+        names, label = _BULLISH_NAMES, "bullish"
+    elif active_zone is Zone.BEARISH:
+        names, label = _BEARISH_NAMES, "bearish"
+    else:
+        raise PlanError(f"unknown zone {active_zone!r}")
+    return _half_t2_targets(signal, pivots, orh, orl, stops, r, names, label)
 
 
-def _neutral_targets(
-    signal: SetupSignal,
-    pivots: Pivots | None,
-    orh: float | None,
-    orl: float | None,
-    stops: StopsConfig,
-    one_r: float,
-) -> TargetPlan:
-    long = signal.direction is Direction.LONG
-    d = 1.0 if long else -1.0
-    entry = futures_quote(signal.entry_price)
-    t1 = futures_quote(entry + d * _NEUTRAL_T1_R * one_r)
-    t1_label = f"1.25R ({_NEUTRAL_T1_R * one_r:g} pts)"
-
-    ahead = _named_levels_ahead(
-        _NEUTRAL_T2_NAMES, pivots, orh, orl, entry, d, beyond=t1, floor=stops.min_stop_points,
-    )
-    if not ahead:
-        return _plan(entry, t1, t1, t1_label, t1_label, stops.min_stop_points)
-    name, price = min(ahead, key=lambda item: (item[1] - t1) * d)
-    return _plan(entry, t1, price, t1_label, name, stops.min_stop_points)
-
-
-def _level_targets(
+def _half_t2_targets(
     signal: SetupSignal,
     pivots: Pivots | None,
     orh: float | None,
@@ -110,28 +82,19 @@ def _level_targets(
     long = signal.direction is Direction.LONG
     d = 1.0 if long else -1.0
     entry = futures_quote(signal.entry_price)
-    floor = stops.min_stop_points
 
-    # T1: nearest named level at least 1R ahead.
-    t1_candidates = _named_levels_ahead(
+    candidates = _named_levels_ahead(
         names, pivots, orh, orl, entry, d, beyond=entry, floor=one_r,
     )
-    if not t1_candidates:
+    if not candidates:
         raise PlanError(
             f"{zone_label} zone: no level at least {one_r:g} pts in front of "
             f"the entry {entry:.1f}"
         )
-    t1_name, t1 = min(t1_candidates, key=lambda item: (item[1] - entry) * d)
-
-    # T2: next named level beyond T1 (same set), with min room from T1.
-    t2_candidates = _named_levels_ahead(
-        names, pivots, orh, orl, entry, d, beyond=t1, floor=floor,
-    )
-    # Prefer the next level in price order among the full set past T1.
-    if not t2_candidates:
-        return _plan(entry, t1, t1, t1_name, t1_name, floor)
-    t2_name, t2 = min(t2_candidates, key=lambda item: (item[1] - t1) * d)
-    return _plan(entry, t1, t2, t1_name, t2_name, floor)
+    t2_name, t2 = min(candidates, key=lambda item: (item[1] - entry) * d)
+    t1 = futures_quote(entry + 0.5 * (t2 - entry))
+    t1_label = f"50% to {t2_name}"
+    return _plan(entry, t1, t2, t1_label, t2_name, stops.min_stop_points)
 
 
 def _named_levels_ahead(

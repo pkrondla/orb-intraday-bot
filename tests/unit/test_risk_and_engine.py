@@ -178,18 +178,19 @@ def test_t2_trigger_shrinks_so_the_level_keeps_ten_points_of_room() -> None:
     ) == 22810
 
 
-def test_bullish_t1_is_nearest_level_at_least_1r() -> None:
-    # NARROW: R2 120, R3 130, R4 140. Entry 105 → R2 is 15 pts (<35), R3 25, R4 35.
+def test_bullish_t2_is_nearest_level_at_least_1r_t1_is_half() -> None:
+    # NARROW: R2 120, R3 130, R4 140. Entry 105 → R2 15, R3 25, R4 35 → T2 R4.
     t = targets(make(entry=105), zone=Zone.BULLISH)
-    assert t.t1 == 140 and t.t1_basis == "R4"
-    assert t.t2 == 140
+    assert t.t2 == 140 and t.t2_basis == "R4"
+    assert t.t1 == pytest.approx(122.5, abs=0.05)
+    assert t.t1_basis == "50% to R4"
 
 
-def test_bullish_t2_is_the_next_level() -> None:
-    # FAR: R2 250, R3 300, R4 350. Entry 210 → R2 is 40 pts (>=35).
+def test_bullish_t2_takes_nearest_not_the_next_level() -> None:
+    # FAR: R2 250, R3 300. Entry 210 → T2 R2 (40 pts); T1 halfway (no R3 runner).
     t = targets(make(entry=210), pivots=FAR, orh=240, orl=200, zone=Zone.BULLISH)
-    assert t.t1 == 250 and t.t1_basis == "R2"
-    assert t.t2 == 300 and t.t2_basis == "R3"
+    assert t.t2 == 250 and t.t2_basis == "R2"
+    assert t.t1 == 230 and t.t1_basis == "50% to R2"
 
 
 def test_bullish_rejects_when_no_level_has_1r() -> None:
@@ -197,54 +198,51 @@ def test_bullish_rejects_when_no_level_has_1r() -> None:
         targets(make(entry=115), zone=Zone.BULLISH)  # R2 only 5 pts
 
 
-def test_bearish_t1_uses_s_levels() -> None:
+def test_bearish_t2_uses_s_levels_t1_is_half() -> None:
     t = targets(
         make(direction=Direction.SHORT, entry=95, level=95, stop_level=95,
              target_ref="S2", level_name="ORL"),
         zone=Zone.BEARISH,
     )
-    # S2 80 is 15 pts; S3 70 is 25; S4 60 is 35 → T1 S4, no next.
-    assert t.t1 == 60 and t.t1_basis == "S4"
-    assert t.t2 == 60
+    # S2 80 is 15 pts; S3 70 is 25; S4 60 is 35 → T2 S4; T1 halfway.
+    assert t.t2 == 60 and t.t2_basis == "S4"
+    assert t.t1 == pytest.approx(77.5, abs=0.05)
+    assert t.t1_basis == "50% to S4"
 
 
-def test_bearish_t2_is_next_support() -> None:
+def test_bearish_t2_is_nearest_support_not_next() -> None:
     t = targets(
         make(direction=Direction.SHORT, entry=90, level=100, stop_level=100,
              target_ref="S2", level_name="ORL"),
         pivots=FAR, orh=120, orl=40, zone=Zone.BEARISH,
     )
-    # FAR: S2 50; ORL 40 is the next named level before S3.
-    assert t.t1 == 50 and t.t1_basis == "S2"
-    assert t.t2 == 40 and t.t2_basis == "ORL"
+    # FAR: S2 50 (≥35); ORL 40 is farther — not used as T2 anymore.
+    assert t.t2 == 50 and t.t2_basis == "S2"
+    assert t.t1 == 70 and t.t1_basis == "50% to S2"
 
 
-def test_neutral_t1_is_1_25r_and_t2_is_a_level() -> None:
-    # GAP: entry 60, 1.25R = 43.75 → T1 103.75. Nearest beyond: P 100 is behind T1;
-    # R1 180 is ahead.
+def test_neutral_t2_is_nearest_level_at_least_1r_t1_is_half() -> None:
+    # GAP: entry 60. Ahead ≥35: P 100 (40), ORH 110 (50), R1 180 → nearest P.
     sig = make(entry=60, stop_level=None, stop_on="none", target_ref="ORH")
     t = plan_targets(sig, GAP, 110, 20, STOPS, zone=Zone.NEUTRAL, one_r=35)
-    assert t.t1 == pytest.approx(103.8, abs=0.05)  # futures quote of 103.75
-    assert "1.25R" in t.t1_basis
-    assert t.t2 == 180 and t.t2_basis == "R1"
+    assert t.t2 == 100 and t.t2_basis == "P"
+    assert t.t1 == 80 and t.t1_basis == "50% to P"
 
 
-def test_neutral_case1_also_uses_1_25r() -> None:
+def test_neutral_case1_also_uses_half_of_t2() -> None:
     sig = make(
         setup=Setup.FOLLOWUP_CASE_1, entry=60, stop_level=None, stop_on="none",
         aggressive=True, target_ref="ORH", direction=Direction.LONG,
     )
     t = plan_targets(sig, GAP, 110, 20, STOPS, zone=Zone.NEUTRAL, one_r=35)
-    assert t.t1 == pytest.approx(103.8, abs=0.05)
-    assert t.t2 == 180
+    assert t.t2 == 100 and t.t1 == 80
 
 
-def test_neutral_t2_collapses_when_no_level_beyond_t1() -> None:
-    # OCT26: entry near R1 so 1.25R overshoots every neutral level.
+def test_neutral_rejects_when_no_level_has_1r() -> None:
+    # OCT26: entry near R1; R1 is only ~27 pts ahead → reject (no 1.25R fallback).
     sig = make(entry=22780.0, stop_level=22745.0, target_ref="R2")
-    t = plan_targets(sig, OCT26, 22700.0, 22444.6, STOPS, zone=Zone.NEUTRAL, one_r=35)
-    assert "1.25R" in t.t1_basis
-    assert t.t2 == t.t1
+    with pytest.raises(PlanError, match="no level at least"):
+        plan_targets(sig, OCT26, 22700.0, 22444.6, STOPS, zone=Zone.NEUTRAL, one_r=35)
 
 
 # 26 Oct 2026 session levels (exchange close). Neutral is S1 22390.6 .. R1 22807.1.
@@ -252,10 +250,10 @@ OCT26 = traditional_pivots(22851.5, 22435.0, 22576.6)
 
 
 def test_orh_included_in_bullish_set_when_far_enough() -> None:
-    # Entry 100, ORH 140 (>=35). R2 140 same price → ORH wins name order.
+    # Entry 100, ORH 140 (>=35). R2 140 same price → ORH wins name order; T1 halfway.
     t = targets(make(entry=100), pivots=WIDE, orh=140, orl=90, zone=Zone.BULLISH)
-    assert t.t1 == 140 and t.t1_basis == "ORH"
-    assert t.t2 == 160 and t.t2_basis == "R3"  # R2 ties ORH price; next distinct is R3
+    assert t.t2 == 140 and t.t2_basis == "ORH"
+    assert t.t1 == 120 and t.t1_basis == "50% to ORH"
 
 
 # ---- sizing --------------------------------------------------------------------------------
@@ -312,8 +310,8 @@ def test_engine_accepts_a_valid_bullish_long() -> None:
     res = engine(pivots=FAR).evaluate(bar(210), [LONG_ORB], 230, 210)
     assert res.zone is Zone.BULLISH and res.rejected == []
     (trade,) = res.accepted
-    assert trade.stop.stop_points == 35 and trade.targets.t1 == 250
-    assert trade.targets.t2 == 300
+    assert trade.stop.stop_points == 35 and trade.targets.t2 == 250
+    assert trade.targets.t1 == 230
     assert trade.risk_budget_inr == 5000
 
 
@@ -333,17 +331,29 @@ def test_engine_rejects_long_in_bearish_or_zone() -> None:
     assert res.accepted == [] and res.rejected[0].stage == "zone"
 
 
-def test_engine_neutral_uses_1_25r() -> None:
-    # WIDE R1 120 S1 80. OR 110-95 inside → neutral.
+def test_engine_neutral_uses_half_of_nearest_1r_level() -> None:
+    # GAP: R1 180 S1 20. OR 110-20 inside → neutral. Entry 60 → T2 P 100, T1 80.
     sig = make(
-        setup=Setup.FOLLOWUP_CASE_1, entry=100, stop_level=None, stop_on="none",
+        setup=Setup.FOLLOWUP_CASE_1, entry=60, stop_level=None, stop_on="none",
         aggressive=True, sign="c1", target_ref="ORH",
     )
-    res = engine().evaluate(bar(100), [sig], 110, 95)
+    res = engine(pivots=GAP).evaluate(bar(60), [sig], 110, 20)
     assert res.zone is Zone.NEUTRAL
-    t = res.accepted[0].targets
-    assert t.t1 == pytest.approx(143.8, abs=0.05)  # 100 + 1.25*35
-    assert "1.25R" in t.t1_basis
+    trade = res.accepted[0]
+    assert trade.target_zone is Zone.NEUTRAL
+    assert trade.targets.t2 == 100 and trade.targets.t2_basis == "P"
+    assert trade.targets.t1 == 80 and trade.targets.t1_basis == "50% to P"
+
+
+def test_engine_option_a_targets_follow_entry_region_not_or_zone() -> None:
+    # FAR: R1 200. OR 180-120 straddles → session NEUTRAL; entry 210 > R1 → bullish T2.
+    sig = make(entry=210, stop_level=200, level=200, target_ref="R2", sign="orb")
+    res = engine(pivots=FAR).evaluate(bar(210), [sig], 180, 120)
+    assert res.zone is Zone.NEUTRAL
+    (trade,) = res.accepted
+    assert trade.target_zone is Zone.BULLISH
+    assert trade.targets.t2 == 250 and trade.targets.t2_basis == "R2"
+    assert trade.targets.t1 == 230 and trade.targets.t1_basis == "50% to R2"
 
 
 def test_one_trade_per_sign_id() -> None:
@@ -374,8 +384,9 @@ def test_priority_resolves_a_same_candle_conflict() -> None:
 
 
 def test_priority_order_among_same_direction_signals() -> None:
-    a = make(setup=Setup.STRUCTURE_WHIPSAW, entry=100, stop_level=90, stop_on="touch",
-             target_ref="R2", sign="st", level_name="2LL", level=90)
+    # Entry 60 so neutral T2 (P) clears 1R and half-T1 clears the 10-pt floor.
+    a = make(setup=Setup.STRUCTURE_WHIPSAW, entry=60, stop_level=40, stop_on="touch",
+             target_ref="R2", sign="st", level_name="2LL", level=40)
     b = make(entry=60, stop_level=40, level=40, target_ref="R2", sign="orb")
     res = engine(pivots=GAP).evaluate(bar(100), [a, b], 110, 95)
     assert [t.signal.sign_id for t in res.accepted] == ["orb", "st"]
@@ -405,8 +416,8 @@ def test_daily_trade_limits() -> None:
     eng = engine(cfg, pivots=GAP)
 
     def structure(n: int) -> SetupSignal:
-        return make(setup=Setup.STRUCTURE_WHIPSAW, entry=100, stop_level=90, stop_on="touch",
-                    target_ref="R2", sign=f"st{n}", level_name="2LL", level=90)
+        return make(setup=Setup.STRUCTURE_WHIPSAW, entry=60, stop_level=40, stop_on="touch",
+                    target_ref="R2", sign=f"st{n}", level_name="2LL", level=40)
 
     assert len(eng.evaluate(bar(100), [structure(1)], None, None).accepted) == 1
     res = eng.evaluate(bar(100), [structure(2)], None, None)
@@ -421,11 +432,12 @@ def test_daily_trade_limits() -> None:
 def test_without_pivots_the_zone_is_neutral() -> None:
     eng = SignalEngine(StrategyConfig(), None)
     assert eng.zone_for(110, 95) is Zone.NEUTRAL
-    # Neutral T1=1.25R still works without pivots; T2 collapses.
-    res = eng.evaluate(bar(100), [make(entry=100, stop_level=None, stop_on="none")], 110, 95)
+    # Without pivots only ORH/ORL remain; ORH 140 is ≥1R → T2 ORH, T1 halfway.
+    res = eng.evaluate(bar(100), [make(entry=100, stop_level=None, stop_on="none")], 140, 90)
     assert len(res.accepted) == 1
-    assert "1.25R" in res.accepted[0].targets.t1_basis
-    assert res.accepted[0].targets.t2 == res.accepted[0].targets.t1
+    assert res.accepted[0].targets.t2 == 140
+    assert res.accepted[0].targets.t1 == 120
+    assert res.accepted[0].targets.t1_basis == "50% to ORH"
 
 
 def test_arbiter_priority_list_is_complete() -> None:

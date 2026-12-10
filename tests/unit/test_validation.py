@@ -87,20 +87,20 @@ def test_apply_overrides_rejects_bad_input(bad: str) -> None:
 
 
 # ---- T1 cap and the break-even flag ------------------------------------------------------
-def test_bullish_t1_is_nearest_level_at_least_1r() -> None:
-    # WIDE: entry 100, ORH 140 is 40 pts ahead → T1 ORH, T2 R3.
+def test_bullish_t2_is_nearest_level_at_least_1r_t1_is_half() -> None:
+    # WIDE: entry 100, ORH 140 is 40 pts ahead → T2 ORH, T1 halfway (no R3).
     from orb_intraday_bot.core.models import Zone
     sig = make(entry=100)
     plan = plan_targets(sig, WIDE, 140.0, 90.0, STOPS, zone=Zone.BULLISH)
-    assert plan.t1 == 140 and plan.t1_basis == "ORH"
-    assert plan.t2 == 160 and plan.t2_basis == "R3"
+    assert plan.t2 == 140 and plan.t2_basis == "ORH"
+    assert plan.t1 == 120 and plan.t1_basis == "50% to ORH"
 
 
 def test_t1_cap_is_ignored() -> None:
     from orb_intraday_bot.core.models import Zone
     sig = make(entry=100)
     plan = plan_targets(sig, WIDE, 140.0, 90.0, STOPS, t1_max_points=5, zone=Zone.BULLISH)
-    assert plan.t1 == 140 and plan.t2 == 160
+    assert plan.t2 == 140 and plan.t1 == 120
 
 
 def test_t1_cap_is_ignored_for_shorts() -> None:
@@ -112,7 +112,7 @@ def test_t1_cap_is_ignored_for_shorts() -> None:
              level_name="ORL"),
         far, 120.0, 40.0, STOPS, t1_max_points=4, zone=Zone.BEARISH,
     )
-    assert short.t1 == 50
+    assert short.t2 == 50 and short.t1 == 70
 
 
 def test_t1_closes_the_trade() -> None:

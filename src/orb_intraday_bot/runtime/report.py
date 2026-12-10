@@ -118,8 +118,20 @@ def trend_label(trend: str) -> str:
     return trend
 
 
-def signal_context(zone: str, trend: str) -> str:
-    return f"{zone} · {trend_label(trend)}"
+def signal_context(zone: str, trend: str, target_zone: str | None = None) -> str:
+    """OR session zone, optional price-region target zone, and trend."""
+    parts = [zone]
+    if target_zone and target_zone != zone:
+        parts.append(f"targets {target_zone}")
+    parts.append(trend_label(trend))
+    return " · ".join(parts)
+
+
+def _target_zone_value(outcome: SignalOutcome) -> str | None:
+    trade = outcome.trade
+    if trade is None or trade.target_zone is None:
+        return None
+    return trade.target_zone.value
 
 
 def format_opened(outcome: SignalOutcome, *, trend: str = "none") -> str:
@@ -147,7 +159,8 @@ def format_opened(outcome: SignalOutcome, *, trend: str = "none") -> str:
     return (
         f"OPENED {_opened_stamp(pos)} {format_setup_name(sig.setup)} {sig.level_name} "
         f"{sig.direction.value} "
-        f"[{signal_context(outcome.trade.zone.value, trend)}] futures {sig.entry_price:.1f} "
+        f"[{signal_context(outcome.trade.zone.value, trend, _target_zone_value(outcome))}] "
+        f"futures {sig.entry_price:.1f} "
         f"({sig.entry_basis})\n"
         f"      BUY {plan.contract.trading_symbol} ({plan.strike_label.upper()}, delta {delta}) "
         f"{pos.lots} lot(s) x {pos.lot_size} = {plan.quantity} @ {pos.entry_ltp:.2f}"
@@ -172,7 +185,9 @@ def format_opened_alert(outcome: SignalOutcome, *, trend: str = "none") -> str:
     setup = escape(format_setup_name(sig.setup))
     level = escape(sig.level_name)
     direction = escape(sig.direction.value)
-    context = escape(signal_context(outcome.trade.zone.value, trend))
+    context = escape(
+        signal_context(outcome.trade.zone.value, trend, _target_zone_value(outcome))
+    )
     basis = escape(sig.entry_basis)
     strike = escape(plan.strike_label.upper())
     close = (

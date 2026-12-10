@@ -5,7 +5,7 @@ Per candle, for each candidate signal (from `SetupDetector`):
 1. one trade per sign: skipped if its `sign_id` was already traded (a blocked signal does not use
    up its sign, so the standard trigger of the same sign can still come later)
 2. zone filter from the session OR location (bullish: no shorts; bearish: no longs)
-3. stop plan and target plan (zone-based T1/T2; rejects signals with no room or a bad stop)
+3. stop plan and target plan (T1/T2 from entry price vs R1/S1; rejects with no room)
 4. arbitration among the survivors, highest priority first:
    - a lower-priority signal in the opposite direction on the same candle is dropped
    - an open position in the opposite direction blocks a new trade (unless allowed by config)
@@ -28,7 +28,7 @@ from orb_intraday_bot.core.models import Candle, Direction, Zone
 from orb_intraday_bot.core.signals import Setup, SetupSignal
 from orb_intraday_bot.engine.zone_filter import zone_block_reason
 from orb_intraday_bot.indicators.pivots import Pivots
-from orb_intraday_bot.indicators.zones import classify_zone_from_or
+from orb_intraday_bot.indicators.zones import classify_zone, classify_zone_from_or
 from orb_intraday_bot.risk.sizing import risk_budget_inr
 from orb_intraday_bot.risk.stops import PlanError, StopPlan, plan_stop
 from orb_intraday_bot.risk.targets import TargetPlan, plan_targets
@@ -37,10 +37,11 @@ from orb_intraday_bot.risk.targets import TargetPlan, plan_targets
 @dataclass(frozen=True, slots=True)
 class PlannedTrade:
     signal: SetupSignal
-    zone: Zone
+    zone: Zone                    # session OR zone (direction filter / card context)
     stop: StopPlan
     targets: TargetPlan
     risk_budget_inr: float
+    target_zone: Zone | None = None  # entry vs R1/S1; drives T1/T2 (None → same as zone)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,17 +140,25 @@ class SignalEngine:
                 continue
             try:
                 stop = plan_stop(sig, self._cfg.stops)
+                # Targets follow price vs R1/S1 at entry (Option A), not the locked OR zone.
+                if self._pivots is not None:
+                    target_zone = classify_zone(sig.entry_price, self._pivots)
+                else:
+                    target_zone = Zone.NEUTRAL
                 targets = plan_targets(
                     sig, self._pivots, orh, orl, self._cfg.stops,
                     self._cfg.targets.t1_max_distance_points,
-                    zone=zone,
+                    zone=target_zone,
                     one_r=stop.stop_points,
                 )
             except PlanError as exc:
                 result.rejected.append(Rejection(sig, "plan", str(exc)))
                 continue
             survivors.append(
-                PlannedTrade(sig, zone, stop, targets, risk_budget_inr(self._cfg.sizing))
+                PlannedTrade(
+                    sig, zone, stop, targets, risk_budget_inr(self._cfg.sizing),
+                    target_zone=target_zone,
+                )
             )
 
     def _ranked(self, survivors: list[PlannedTrade]) -> list[PlannedTrade]:
