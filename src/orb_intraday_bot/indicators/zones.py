@@ -20,7 +20,7 @@ def classify_zone(price: float, pivots: Pivots) -> Zone:
 
     - price > R1 → bullish targets
     - price < S1 → bearish targets
-    - else → neutral (1.25R scalp)
+    - else → neutral targets (T2 from {ORL, ORH, P, S1, R1})
     """
     if price > pivots.r1:
         return Zone.BULLISH

@@ -77,7 +77,7 @@ All setups below are mirrored for the short side. "Swing" means the pullback hig
   - More participants are trapped, there is no reverse retest, and momentum is higher.
 - **Entry (both cases):** an aggressive entry at the close of the candle that closes back inside the OR. Short for a bull trap, long for a bear trap.
 - **Stop:** the standard 35 points.
-- **Neutral zone:** Case 1/2 are still taken. Every setup in neutral uses scalp-and-run targets (**T1 = 1.25R**, **T2** = nearest of ORL/ORH/P/S1/R1 beyond T1). The reverse-retest confirmation (3.3 / 3.4) remains available on the same sign if the aggressive entry was not taken.
+- **Neutral zone:** Case 1/2 are still taken. Targets follow the price-region rule (section 5): **T2** = nearest of ORL/ORH/P/S1/R1 ≥ 1R ahead, **T1** = 50% of the way to T2 (no level → reject). The reverse-retest confirmation (3.3 / 3.4) remains available on the same sign if the aggressive entry was not taken.
 
 ### 3.6 Additional Whipsaws
 
@@ -165,11 +165,11 @@ bullish (or bearish) targets when the signal fires beyond R1 (or S1).
 
 R is the trade's futures stop distance (usually 35).
 
-| Price region at entry | T1 | T2 |
+| Price region at entry | T2 | T1 |
 |---|---|---|
-| **Neutral** (S1 ≤ entry ≤ R1) | **1.25R** | Nearest of `{ORL, ORH, P, S1, R1}` beyond T1; else T2 = T1 |
-| **Bullish** (entry > R1) | Nearest of `{ORL, ORH, R2, R3, R4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
-| **Bearish** (entry < S1) | Nearest of `{ORL, ORH, S2, S3, S4}` at least **1R** ahead; else reject | Next level in that set beyond T1; else T2 = T1 |
+| **Neutral** (S1 ≤ entry ≤ R1) | Nearest of `{ORL, ORH, P, S1, R1}` ≥ **1R** ahead; else reject | **50%** of the way from entry to T2 |
+| **Bullish** (entry > R1) | Nearest of `{ORL, ORH, R2, R3, R4}` ≥ **1R** ahead; else reject | **50%** of the way from entry to T2 |
+| **Bearish** (entry < S1) | Nearest of `{ORL, ORH, S2, S3, S4}` ≥ **1R** ahead; else reject | **50%** of the way from entry to T2 |
 
 **Booking:** **80% of lots at T1, 20% runner to T2** (`targets.t1_book_fraction`, default 0.8). One lot closes all at T1. Integer lots always leave at least one runner when lots ≥ 2.
 
@@ -284,7 +284,7 @@ These are intentional, because the notes win:
 9. Phase 5 decisions (stops, targets, zone filter, arbiter):
    - **ORB / R2-S2 breakout stop (notes):** candle close back through the level, or a 35-point hard stop, whichever first. Lots are sized on 35. The trade is not skipped when the level is farther than 35 or closer than 10.
    - **Touch stops (traps, structure, fake breaks)** still use the level when it is closer than 35 points, as in section 5, so their stop and lot sizing use the same distance.
-   - **T1 / T2:** by **price region** at entry vs R1/S1 (section 5), not OR session zone. Neutral (between S1 and R1): T1 = 1.25R, T2 = nearest of ORL/ORH/P/S1/R1 beyond T1. Bullish (entry > R1): nearest of ORL/ORH/R2/R3/R4 at least 1R ahead, T2 = next. Bearish (entry < S1): nearest of ORL/ORH/S2/S3/S4 at least 1R ahead, T2 = next. No valid level → plan reject. 1R is the futures stop distance. T1 also fires `t2_proximity_points` in front (default 3).
+   - **T1 / T2:** by **price region** at entry vs R1/S1 (section 5), not OR session zone. In every region T2 is the nearest named level ≥ 1R ahead (neutral `{ORL, ORH, P, S1, R1}`; bullish `{ORL, ORH, R2, R3, R4}`; bearish `{ORL, ORH, S2, S3, S4}`); T1 is 50% of the way from entry to T2. No valid level → plan reject. 1R is the futures stop distance. T1 also fires `t2_proximity_points` in front (default 3).
    - **Booking:** 80% of lots at T1, 20% runner to T2 (`targets.t1_book_fraction`). One lot closes all at T1.
    - **Broker crash net:** Groww's CE/PE trigger is `fill − 35 × max(|delta|, 1.0) − 10` option points, never tighter than the plan SL. 29 Oct 2026: a 2LL long's 35 × 0.47 net filled at −19.5 futures points. All strategy exits fire on futures.
    - **Zone filter:** session zone from OR location (section 4). Bullish → no shorts. Bearish → no longs. Neutral → both directions. Locked once OR is complete. Without previous-session pivots, the zone is neutral.

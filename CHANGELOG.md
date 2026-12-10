@@ -6,6 +6,8 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-10
+
 ### Added
 - `TELEGRAM_ALERT_CHAT_ID`: trade alerts go to that channel. `TELEGRAM_CHAT_ID` stays the private chat for commands and replies. Unset, alerts keep using the private chat.
 - Live/dry-run entry quality gates: max ask slip vs plan LTP
@@ -33,18 +35,21 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
   whole OR below S1 → bearish, else neutral (straddles no longer use majority).
   Locked once ORH and ORL are fixed. Price crossing R1/S1 no longer flips the zone.
 - Zone filter restored: bullish → no shorts; bearish → no longs; neutral allows both.
-- Targets are zone-based: neutral T1 = **1.25R**, T2 = nearest of ORL/ORH/P/S1/R1;
-  bullish T1/T2 from `{ORL, ORH, R2, R3, R4}` (≥ 1R); bearish from
-  `{ORL, ORH, S2, S3, S4}`. Per-setup `target_ref` and the R2/S2 mandatory T1 ceiling
-  are dropped.
 - **Option A:** T1/T2 use the **price region at entry** vs R1/S1
   (`classify_zone(entry)`), not the locked OR session zone. OR-neutral days can
   still take bullish (or bearish) targets when the signal is above R1 (or below
   S1). Cards show `targets BULLISH` / `targets BEARISH` when that differs from
   the session zone.
+- Targets: **T2** = nearest named level ≥ **1R** ahead (neutral
+  `{ORL, ORH, P, S1, R1}`; bullish `{ORL, ORH, R2, R3, R4}`; bearish
+  `{ORL, ORH, S2, S3, S4}`); **T1** = **50%** of the way from entry to T2.
+  No qualifying level → plan reject. The old neutral 1.25R scalp and
+  “next level beyond T1” runner are dropped. Per-setup `target_ref` and the
+  R2/S2 mandatory T1 ceiling stay dropped.
 - Booking is **80% at T1 / 20% runner** (`targets.t1_book_fraction`, default 0.8).
-- Golden replay: signals 545 → 558. Trades 244 → 244. Fill-points 2002.3 →
-  2921.4, charges 24688.13 → 24128.02. (Whole-OR zone: more neutral days.)
+- Golden replay: signals 558 → 558. Trades 244 → 237. Fill-points 2921.4 →
+  4384.6, charges 24128.02 → 24086.61. (Closer T1 / nearer T2; fewer neutral
+  plans without a ≥1R level.)
 
 ## [0.32.0] - 2026-12-01
 

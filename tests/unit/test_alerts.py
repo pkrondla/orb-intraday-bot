@@ -120,6 +120,8 @@ def test_opened_card_labels_sl_t1_t2_levels() -> None:
     assert target_level_name("P (neutral zone, nearest pivot)") == "P"
     assert target_level_name("ORH") == "ORH"
     assert target_level_name("halfway to T2") == "halfway"
+    assert target_level_name("50% to R2") == "50% R2"
+    assert target_level_name("50% to ORH") == "50% ORH"
     assert target_level_name("S2") == "S2"
     assert target_level_name("ORL, capped at S2") == "S2"
     assert target_level_name("S4 (entry already beyond S2)") == "S4"

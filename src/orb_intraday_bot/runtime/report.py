@@ -98,9 +98,12 @@ def sl_level_name(trade: PlannedTrade) -> str:
 
 
 def target_level_name(basis: str) -> str:
-    """Short target label: P, S2, halfway, ..."""
+    """Short target label: P, S2, 50% R2, halfway, ..."""
     if "halfway" in basis:
         return "halfway"
+    if "50%" in basis:
+        named = _named_level(basis)
+        return f"50% {named}" if named else "50%"
     named = _named_level(basis)
     if named:
         return named
