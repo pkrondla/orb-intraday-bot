@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from orb_intraday_bot.core.labels import format_pattern_kind, format_setup_name
 from orb_intraday_bot.core.models import Zone
 from orb_intraday_bot.core.signals import PatternKind
 from orb_intraday_bot.paper.exits import ExitEvent
@@ -27,9 +28,7 @@ from orb_intraday_bot.runtime.report import (
     format_exit_alert,
     format_opened_alert,
     format_outcome,
-    format_pattern_kind,
     format_reward_alert,
-    format_setup_name,
 )
 from orb_intraday_bot.runtime.reward import RewardProgress
 
