@@ -269,13 +269,18 @@ class LiveExecutor:
         """Keep the broker crash-net stop at the option safety-net (not the futures SL).
 
         All strategy exits (SL, T1, T2, close-through) fire on futures. This Groww order is
-        only a dead-bot safety net and is never raised after a worse fill.
+        only a dead-bot safety net and is never raised after a worse fill. When the operator
+        has turned the stop off, the order is cancelled and not replaced.
         """
         if position.order_mode != self.mode or not position.is_open:
             return
         held = self._held_qty(position.trading_symbol)
         if held is not None and held <= 0:
             return                      # already closed at the broker; reconcile/poll books it
+        if not position.stop_enabled:
+            if position.stop_order_id:
+                self._cancel_stop(position)
+            return
         quantity = position.remaining_quantity - position.unbooked_qty
         tick = position.tick_size
         trigger = round_up_to_tick(position.active_option_stop, tick)
@@ -387,10 +392,15 @@ class LiveExecutor:
                         f"and the broker holds 0. The close will be booked without a sell.",
                     )
                     continue
+                again = (
+                    "It will be placed again."
+                    if position.stop_enabled
+                    else "The stop is off, so it will not be placed again."
+                )
                 self._alert(
                     f"stop-gone-{position.position_id}",
                     f"WARNING: the protective stop for {position.trading_symbol} is no longer "
-                    f"active at the broker ({record.status.value}). It will be placed again.",
+                    f"active at the broker ({record.status.value}). {again}",
                 )
         return fills
 

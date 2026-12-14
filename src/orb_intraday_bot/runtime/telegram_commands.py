@@ -65,6 +65,8 @@ _HELP = (
     "/exit <symbol> - close one open position now (a part of the symbol is enough)\n"
     "/flatten - close every open position now\n"
     "/rearm - put the broker-side stop back on open positions\n"
+    "/sl [symbol] +points|on|off - widen the stop, turn it off (removes the Groww order) "
+    "or back on; leave out the symbol to change every open position\n"
     "/reconcile - check the books now; a hand-close at Groww is booked, not sold\n"
     "/clearhalt - clear the kill switch / entry block so new entries are allowed\n"
     "/restart - restart the OrbBot Windows service (open positions and broker stops are kept)\n"
@@ -108,6 +110,7 @@ class CommandKind(StrEnum):
     LOG = "log"
     EXIT = "exit"
     REARM = "rearm"
+    SL = "sl"
     RECONCILE = "reconcile"
     CLEARHALT = "clearhalt"
     RESTART = "restart"
@@ -168,6 +171,7 @@ def parse_command(text: str) -> Command:
         "logs": CommandKind.LOG,
         "exit": CommandKind.EXIT,
         "rearm": CommandKind.REARM,
+        "sl": CommandKind.SL,
         "reconcile": CommandKind.RECONCILE,
         "clearhalt": CommandKind.CLEARHALT,
         "restart": CommandKind.RESTART,

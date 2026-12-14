@@ -309,6 +309,51 @@ def test_a_stop_that_fires_is_reported_once_with_its_fill(tmp_path: Path) -> Non
     assert fills[0].position_id == position.position_id
 
 
+def test_turning_the_stop_off_cancels_the_broker_order_and_a_restart_leaves_it(
+    tmp_path: Path,
+) -> None:
+    rig = make_rig(tmp_path)
+    trade, plan = make_trade()
+    engine = PaperEngine(CFG, rig.store, rig.executor)
+    position = engine.open(trade, plan, OPENED)
+    assert position is not None and position.stop_order_id
+    engine.set_stop_enabled(False, NOW)
+    assert position.stop_order_id == ""
+    events = engine.on_tick(at(9, 41), 22700.0, {position.trading_symbol: 50.0})
+    assert events == [] and position.is_open
+    reloaded = PaperEngine(CFG, rig.store, rig.executor)
+    restored = reloaded.open_positions[0]
+    rig.executor.startup(reloaded.open_positions, at(9, 42))
+    assert restored.stop_enabled is False and restored.stop_order_id == ""
+
+
+def test_a_hand_cancelled_stop_is_replaced_on_the_next_tick(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path)
+    trade, plan = make_trade()
+    engine = PaperEngine(CFG, rig.store, rig.executor)
+    position = engine.open(trade, plan, OPENED)
+    assert position is not None
+    old = position.stop_order_id
+    rig.executor._stops[position.position_id].status = OrderStatus.CANCELLED
+    engine.on_tick(at(9, 41), 22810.0, {position.trading_symbol: 150.0})
+    assert position.is_open
+    assert position.stop_order_id and position.stop_order_id != old
+    assert any("will be placed again" in alert for alert in rig.alerts)
+
+
+def test_a_hand_cancel_while_the_stop_is_off_is_not_replaced(tmp_path: Path) -> None:
+    rig = make_rig(tmp_path)
+    trade, plan = make_trade()
+    engine = PaperEngine(CFG, rig.store, rig.executor)
+    position = engine.open(trade, plan, OPENED)
+    assert position is not None
+    position.stop_enabled = False
+    rig.executor._stops[position.position_id].status = OrderStatus.CANCELLED
+    engine.on_tick(at(9, 41), 22810.0, {position.trading_symbol: 150.0})
+    assert position.is_open and position.stop_order_id == ""
+    assert any("will not be placed again" in alert for alert in rig.alerts)
+
+
 def test_a_stop_that_was_cancelled_at_the_broker_is_noticed_and_placed_again(
     tmp_path: Path,
 ) -> None:

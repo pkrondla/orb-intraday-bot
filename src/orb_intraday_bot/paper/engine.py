@@ -27,7 +27,12 @@ from orb_intraday_bot.core.clock import IST
 from orb_intraday_bot.core.models import Candle, Direction
 from orb_intraday_bot.core.ticks import futures_quote
 from orb_intraday_bot.engine.signal_engine import PlannedTrade
-from orb_intraday_bot.options.pricing import OptionPlan, book_lots_at_t1, safety_net_option_stop
+from orb_intraday_bot.options.pricing import (
+    OptionPlan,
+    book_lots_at_t1,
+    round_to_tick,
+    safety_net_option_stop,
+)
 from orb_intraday_bot.paper.charges import order_charges
 from orb_intraday_bot.paper.exits import (
     Bar,
@@ -314,6 +319,63 @@ class PaperEngine:
         if not ids:
             return []
         return self.close_all(now, futures_price, option_ltps, ExitReason.MANUAL, position_ids=ids)
+
+    def set_stop_enabled(
+        self,
+        enabled: bool,
+        now: datetime,
+        position_ids: Collection[str] | None = None,
+    ) -> list[Position]:
+        """Turn the stop on or off for open positions (`None` means every open position).
+
+        Off cancels the Groww crash-net order and leaves it cancelled. On places it again
+        at the stored trigger. The position is saved either way, including across a restart.
+        """
+        changed: list[Position] = []
+        for position in list(self._open.values()):
+            if position_ids is not None and position.position_id not in position_ids:
+                continue
+            position.stop_enabled = enabled
+            executor = self._executor_for(position)
+            if executor is not None:
+                executor.protect(position, now)
+            self._save(position, now)
+            changed.append(position)
+        return changed
+
+    def widen_stops(
+        self,
+        points: float,
+        now: datetime,
+        position_ids: Collection[str] | None = None,
+    ) -> list[Position]:
+        """Move each open stop `points` further from entry and widen the crash net to match.
+
+        A stop that is off keeps the new level and does not get a Groww order until it is
+        turned on. `sl_exit` (1R) and the close-through level stay as they were.
+        """
+        if points <= 0:
+            raise ValueError("widen by a positive number of futures points")
+        changed: list[Position] = []
+        for position in list(self._open.values()):
+            if position_ids is not None and position.position_id not in position_ids:
+                continue
+            self._widen_one(position, points)
+            executor = self._executor_for(position)
+            if executor is not None and position.stop_enabled:
+                executor.protect(position, now)
+            self._save(position, now)
+            changed.append(position)
+        return changed
+
+    def _widen_one(self, position: Position, points: float) -> None:
+        d = position.sign
+        position.hard_stop = futures_quote(position.active_stop - d * points)
+        position.stop_at_entry = False
+        effective_delta = max(abs(position.delta_used), self._cfg.stops.crash_net_min_delta)
+        tick = position.tick_size
+        widened = position.active_option_stop - points * effective_delta
+        position.crash_net = max(tick, round_to_tick(widened, tick))
 
     def protect_all(self, now: datetime) -> list[Position]:
         """Put the broker-side stop back on every executed position that has none (or a wrong

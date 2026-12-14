@@ -185,6 +185,24 @@ class LiveRunner:
             return []
         return trading.paper.protect_all(self._clock.now())
 
+    def set_stop_enabled(
+        self, enabled: bool, position_ids: Collection[str] | None = None
+    ) -> list[Position]:
+        """Turn the stop on or off (the operator's /sl on and /sl off)."""
+        trading = self._day
+        if trading is None:
+            return []
+        return trading.paper.set_stop_enabled(enabled, self._clock.now(), position_ids)
+
+    def widen_stops(
+        self, points: float, position_ids: Collection[str] | None = None
+    ) -> list[Position]:
+        """Move open stops further from entry (the operator's /sl +points)."""
+        trading = self._day
+        if trading is None:
+            return []
+        return trading.paper.widen_stops(points, self._clock.now(), position_ids)
+
     def reconcile_now(self) -> list[str] | None:
         """Check the books against the broker now. None if there is nothing to check against."""
         trading, executor = self._day, self._executor

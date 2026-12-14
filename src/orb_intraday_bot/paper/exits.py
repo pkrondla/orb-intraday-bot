@@ -238,14 +238,16 @@ def _evaluate(
         events.append(ExitEvent(position.position_id, bar.time, _describe(position, fill), fill))
 
     # 1. Futures hard stop (or the post-T1 entry stop), then the rupee ladder, then the
-    # option crash net when the broker order is missing.
-    stop = futures_quote(position.active_stop)
-    stop_touched = bar.low <= stop if d > 0 else bar.high >= stop
-    if stop_touched:
-        gap_fill = min(bar.open, stop) if d > 0 else max(bar.open, stop)
-        reason = ExitReason.BREAKEVEN_STOP if position.stop_at_entry else ExitReason.HARD_STOP
-        close_all(reason, gap_fill, live)
-        return
+    # option crash net when the broker order is missing. /sl off skips the hard stop
+    # and the crash net; the rupee ladder still locks profit.
+    if position.stop_enabled:
+        stop = futures_quote(position.active_stop)
+        stop_touched = bar.low <= stop if d > 0 else bar.high >= stop
+        if stop_touched:
+            gap_fill = min(bar.open, stop) if d > 0 else max(bar.open, stop)
+            reason = ExitReason.BREAKEVEN_STOP if position.stop_at_entry else ExitReason.HARD_STOP
+            close_all(reason, gap_fill, live)
+            return
     premiums = _ladder_premiums(position, bar, option_ltp, executor)
     if premiums is not None and position.option_ladder_stop > 0:
         open_premium, adverse, _favorable = premiums
@@ -257,7 +259,11 @@ def _evaluate(
             )
             close_all(_option_ladder_reason(position), fut, option_ltp is not None)
             return
-    if option_ltp is not None and option_ltp <= position.active_option_stop:
+    if (
+        position.stop_enabled
+        and option_ltp is not None
+        and option_ltp <= position.active_option_stop
+    ):
         close_all(ExitReason.OPTION_STOP, bar.close, True)
         return
 
@@ -295,7 +301,12 @@ def _evaluate(
         return
 
     # 3. A candle close back beyond the level (close-based stops only).
-    if bar.is_candle and position.close_exit_level is not None and position.is_open:
+    if (
+        position.stop_enabled
+        and bar.is_candle
+        and position.close_exit_level is not None
+        and position.is_open
+    ):
         level = futures_quote(position.close_exit_level)
         if (d > 0 and bar.close < level) or (d < 0 and bar.close > level):
             close_all(ExitReason.CLOSE_STOP, bar.close, True)

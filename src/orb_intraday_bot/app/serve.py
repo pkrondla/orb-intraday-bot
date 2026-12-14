@@ -158,6 +158,7 @@ _CONTROL_KINDS = frozenset(
         CommandKind.FLATTEN,
         CommandKind.EXIT,
         CommandKind.REARM,
+        CommandKind.SL,
         CommandKind.RECONCILE,
         CommandKind.CLEARHALT,
         CommandKind.RESTART,
@@ -498,6 +499,99 @@ def _handle_limits(
     reply("\n".join(lines))
 
 
+def _handle_sl(
+    command: Command, *, ctx: AppContext, state: ServeState, reply: Callable[[str], None]
+) -> None:
+    """/sl [symbol] +points|on|off. No symbol means every open position."""
+    try:
+        action = ot.parse_sl(command.arg)
+    except ValueError as exc:
+        reply(str(exc))
+        return
+    runner = state.runner
+    if action.kind == "show":
+        if runner is not None:
+            reply(ot.progress_text(runner.open_positions()))
+        else:
+            _read_store(ctx, reply, lambda store: ot.progress_text(store.open_positions()))
+        return
+    if runner is None:
+        reply(_NO_SESSION)
+        return
+    open_ = runner.open_positions()
+    if not open_:
+        reply("No open positions.")
+        return
+    position_ids: set[str] | None = None
+    if action.symbol:
+        matches = ot.match_positions(open_, action.symbol)
+        symbols = sorted({p.trading_symbol for p in matches})
+        listing = ", ".join(sorted({p.trading_symbol for p in open_})) or "none"
+        if not symbols:
+            reply(f"No open position matches {action.symbol}. Open positions: {listing}")
+            return
+        if len(symbols) > 1:
+            reply(
+                f"{action.symbol} matches more than one position: {', '.join(symbols)}. "
+                "Be more exact."
+            )
+            return
+        position_ids = {p.position_id for p in matches}
+    targets = [
+        p for p in open_ if position_ids is None or p.position_id in position_ids
+    ]
+    if action.kind == "widen":
+        before = {
+            p.position_id: (p.active_stop, p.active_option_stop) for p in targets
+        }
+        changed = runner.widen_stops(action.points, position_ids)
+        lines = []
+        for p in changed:
+            old_stop, old_net = before[p.position_id]
+            line = (
+                f"{p.trading_symbol}: futures stop {old_stop:.1f} -> {p.active_stop:.1f}; "
+                f"broker net {old_net:.2f} -> {p.active_option_stop:.2f}."
+            )
+            if not p.stop_enabled:
+                line += " Stop stays off until /sl on."
+            elif p.order_mode != "paper" and (
+                not p.stop_order_id
+                or abs(p.stop_trigger - p.active_option_stop) > p.tick_size / 2
+            ):
+                line += " The Groww order could not be moved (see warning)."
+            lines.append(line)
+        reply("\n".join(lines))
+        return
+    enabled = action.kind == "on"
+    changed = runner.set_stop_enabled(enabled, position_ids)
+    lines = [_sl_line(p, enabled) for p in changed]
+    reply("\n".join(lines))
+
+
+def _sl_line(position: Position, enabled: bool) -> str:
+    symbol = position.trading_symbol
+    if not enabled:
+        if position.order_mode == "paper":
+            return f"{symbol}: stop off. The futures stop will not fire."
+        if position.stop_order_id:
+            return (
+                f"{symbol}: stop off for the bot, but the Groww order could not be "
+                "cancelled. It will be tried again."
+            )
+        return (
+            f"{symbol}: stop off. The futures stop will not fire and the Groww order "
+            "is removed. A dead process will not sell this position."
+        )
+    if position.order_mode == "paper":
+        return f"{symbol}: stop on. Futures {position.active_stop:.1f}."
+    if position.stop_order_id:
+        return (
+            f"{symbol}: stop on. Futures {position.active_stop:.1f}; "
+            f"broker stop trigger {position.stop_trigger:.2f}."
+        )
+    return f"{symbol}: stop on, but the Groww order could not be placed (see warning)."
+
+
 def _handle_action_command(
     command: Command,
     *,
@@ -522,12 +616,17 @@ def _handle_action_command(
             if not looked:
                 reply("No open positions that hold orders.")
             for p in looked:
-                reply(
-                    f"{p.trading_symbol}: broker stop in place (trigger {p.stop_trigger:.2f}, "
-                    f"qty {p.stop_quantity})"
-                    if p.stop_order_id
-                    else f"{p.trading_symbol}: the broker stop could not be placed (see warning)"
-                )
+                if not p.stop_enabled:
+                    reply(f"{p.trading_symbol}: stop is off. /sl on places the Groww order.")
+                elif p.stop_order_id:
+                    reply(
+                        f"{p.trading_symbol}: broker stop in place (trigger {p.stop_trigger:.2f}, "
+                        f"qty {p.stop_quantity})"
+                    )
+                else:
+                    reply(
+                        f"{p.trading_symbol}: the broker stop could not be placed (see warning)"
+                    )
         else:
             before = len(runner.open_positions())
             problems = runner.reconcile_now()
@@ -582,6 +681,8 @@ def _handle_action_command(
             "OrbBot is already running. /start service is for bringing it back after "
             "/shutdown."
         )
+    elif kind is CommandKind.SL:
+        _handle_sl(command, ctx=ctx, state=state, reply=reply)
     elif kind is CommandKind.DRYRUN:
         _handle_dryrun(command, ctx=ctx, state=state, reply=reply)
     elif kind is CommandKind.WHIPSAW:

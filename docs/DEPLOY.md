@@ -119,4 +119,4 @@ with **Post messages**, and set `TELEGRAM_ALERT_CHAT_ID` to the channel id (`-10
 Telegram Web address bar). Commands stay in the private chat. Leave the alert id empty and
 alerts use the private chat. Commands:
 
-`/help` lists them; the full list is in `docs/RUNBOOK.md`. Status: `/status` `/mode` `/version` `/risk` `/funds` `/log`. Today: `/today` `/pnl` `/positions` `/progress` `/signals` `/orders` `/levels` `/report` `/export`. Control: `/stop` `/start` `/start service` `/exit` `/flatten` `/rearm` `/reconcile` `/clearhalt` `/restart` `/shutdown` `/dryrun`. Limits: `/limits` `/capital` `/riskpct` `/dailyloss` `/maxlots`.
+`/help` lists them; the full list is in `docs/RUNBOOK.md`. Status: `/status` `/mode` `/version` `/risk` `/funds` `/log`. Today: `/today` `/pnl` `/positions` `/progress` `/signals` `/orders` `/levels` `/report` `/export`. Control: `/stop` `/start` `/start service` `/exit` `/flatten` `/rearm` `/sl` `/reconcile` `/clearhalt` `/restart` `/shutdown` `/dryrun`. Limits: `/limits` `/capital` `/riskpct` `/dailyloss` `/maxlots`.

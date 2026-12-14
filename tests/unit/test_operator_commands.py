@@ -101,6 +101,8 @@ def _database(ctx: AppContext) -> TradeStore:
         ("/logs", CommandKind.LOG, ""),
         ("/exit NIFTY26O1925000CE ab12", CommandKind.EXIT, "NIFTY26O1925000CE ab12"),
         ("/rearm", CommandKind.REARM, ""),
+        ("/sl +20", CommandKind.SL, "+20"),
+        ("/sl off", CommandKind.SL, "off"),
         ("/reconcile", CommandKind.RECONCILE, ""),
         ("/clearhalt", CommandKind.CLEARHALT, ""),
         ("/restart ab12", CommandKind.RESTART, "ab12"),
@@ -126,7 +128,7 @@ def test_the_help_asks_for_no_codes_and_explains_each_command() -> None:
         "/status", "/mode", "/version", "/risk", "/funds", "/log", "/today", "/pnl",
         "/positions", "/progress", "/signals", "/orders", "/levels", "/report", "/export",
         "/stop",
-        "/start", "/exit", "/flatten", "/rearm", "/reconcile", "/clearhalt", "/restart",
+        "/start", "/exit", "/flatten", "/rearm", "/sl", "/reconcile", "/clearhalt", "/restart",
         "/shutdown",
         "/help", "/dryrun", "/limits", "/capital", "/riskpct", "/dailyloss", "/maxlots",
         "/rladder", "/whipsaw",
@@ -434,6 +436,56 @@ def test_exit_with_an_ambiguous_symbol_asks_for_more(tmp_path: Path) -> None:
         CommandKind.EXIT, "NIFTY", ctx=_ctx(tmp_path), state=_state(runner, s.risk)
     )[0]
     assert "more than one position" in reply and position.is_open and other.is_open
+
+
+def test_sl_show_widen_off_and_on_for_one_position_and_for_all(tmp_path: Path) -> None:
+    s, runner, trading, position = _primed(tmp_path, at_time=at(10, 0))
+    other = opened()
+    other.position_id = "other"
+    other.trading_symbol = "NIFTY26O1925100PE"
+    other.order_mode = "paper"
+    trading.paper._open[other.position_id] = other
+    ctx, state = _ctx(tmp_path), _state(runner, s.risk)
+    shown = _send(CommandKind.SL, "", ctx=ctx, state=state)[0]
+    assert position.trading_symbol in shown and "broker stop: order" in shown
+    ambiguous = _send(CommandKind.SL, "NIFTY off", ctx=ctx, state=state)[0]
+    assert "more than one position" in ambiguous and position.stop_enabled
+    widened = _send(CommandKind.SL, "+20", ctx=ctx, state=state)[0]
+    assert f"{position.trading_symbol}: futures stop 22765.0 -> 22745.0" in widened
+    assert f"{other.trading_symbol}: futures stop 22765.0 -> 22745.0" in widened
+    assert "Stop stays off" not in widened
+    assert position.hard_stop == pytest.approx(22745.0)
+    assert other.hard_stop == pytest.approx(22745.0)
+    assert position.stop_order_id
+    off = _send(CommandKind.SL, "ce off", ctx=ctx, state=state)[0]
+    assert "Groww order is removed" in off and "dead process will not sell" in off
+    assert position.stop_enabled is False and position.stop_order_id == ""
+    assert other.stop_enabled is True
+    back = _send(CommandKind.SL, f"{position.trading_symbol} on", ctx=ctx, state=state)[0]
+    assert "stop on" in back and position.stop_enabled and position.stop_order_id
+    assert "No open positions" not in _send(CommandKind.SL, "-10", ctx=ctx, state=state)[0]
+    assert "only be widened" in _send(CommandKind.SL, "-10", ctx=ctx, state=state)[0]
+
+
+def test_sl_off_applies_to_every_open_position(tmp_path: Path) -> None:
+    s, runner, trading, position = _primed(tmp_path, at_time=at(10, 0))
+    other = opened()
+    other.position_id = "other-ce"
+    other.trading_symbol = "NIFTY26O1924500CE"
+    other.order_mode = "paper"
+    trading.paper._open[other.position_id] = other
+    reply = _send(
+        CommandKind.SL, "off", ctx=_ctx(tmp_path), state=_state(runner, s.risk)
+    )[0]
+    assert position.stop_enabled is False and other.stop_enabled is False
+    assert position.stop_order_id == ""
+    assert "futures stop will not fire" in reply
+
+
+def test_sl_needs_a_session_to_change_a_stop(tmp_path: Path) -> None:
+    ctx, state = _ctx(tmp_path), _state()
+    assert "No session is running" in _send(CommandKind.SL, "off", ctx=ctx, state=state)[0]
+    assert _send(CommandKind.SL, "", ctx=ctx, state=state) == ["No database yet."]
 
 
 def test_rearm_puts_the_broker_stop_back(tmp_path: Path) -> None:

@@ -6,11 +6,14 @@ The commands that act (/exit, /rearm, /restart, ...) live in `serve.handle_comma
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Literal
 
 from orb_intraday_bot import __version__
 from orb_intraday_bot.adapters.groww.token import longest_token_cooldown
@@ -314,7 +317,9 @@ def progress_text(positions: Sequence[Position]) -> str:
         slip = ""
         if p.planned_entry > 0:
             slip = f" (planned {p.planned_entry:.2f})"
-        if p.option_ladder_stop > 0:
+        if not p.stop_enabled:
+            stop_note = " (off)"
+        elif p.option_ladder_stop > 0:
             stop_note = f" (option ladder {p.option_ladder_stop:.2f})"
         elif p.stop_at_entry:
             stop_note = " (moved to entry after T1)"
@@ -342,7 +347,9 @@ def progress_text(positions: Sequence[Position]) -> str:
             f"  broker net {p.active_option_stop:.2f}, T1 {p.t1_option:.2f}"
         )
         if p.order_mode != "paper":
-            if p.stop_order_id:
+            if not p.stop_enabled:
+                out.append("  broker stop: off (/sl on places it again)")
+            elif p.stop_order_id:
                 out.append(
                     f"  broker stop: order {p.stop_order_id}, trigger {p.stop_trigger:.2f}, "
                     f"qty {p.stop_quantity}"
@@ -511,6 +518,64 @@ def log_tail(data_dir: Path, day: date, lines: int) -> str:
     if len(body) > _LOG_TOTAL_MAX:
         body = "...\n" + body[-_LOG_TOTAL_MAX:]
     return f"Last {len(tail)} log line(s) of {day}:\n{body}"
+
+
+SL_USAGE = (
+    "Usage: /sl [symbol] +points|on|off\n"
+    "/sl +20 widens every open stop. /sl off removes the futures stop and the Groww order. "
+    "/sl on puts them back. Leave out the symbol to change every open position."
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SlAction:
+    kind: Literal["show", "on", "off", "widen"]
+    points: float = 0.0
+    symbol: str = ""          # empty: every open position
+
+
+def parse_sl(arg: str) -> SlAction:
+    """Read `/sl` arguments. Raises ValueError with the text to send back."""
+    tokens = arg.split()
+    if not tokens:
+        return SlAction("show")
+    if len(tokens) > 2:
+        raise ValueError(SL_USAGE)
+    first = _sl_action_token(tokens[0])
+    if len(tokens) == 1:
+        if first is None:
+            raise ValueError(SL_USAGE)
+        kind, points = first
+        return SlAction(kind, points)
+    second = _sl_action_token(tokens[1])
+    if first is not None and second is not None:
+        raise ValueError(SL_USAGE)
+    if first is not None:
+        kind, points = first
+        return SlAction(kind, points, symbol=tokens[1])
+    if second is not None:
+        kind, points = second
+        return SlAction(kind, points, symbol=tokens[0])
+    raise ValueError(SL_USAGE)
+
+
+def _sl_action_token(token: str) -> tuple[Literal["on", "off", "widen"], float] | None:
+    low = token.lower()
+    if low == "on":
+        return "on", 0.0
+    if low == "off":
+        return "off", 0.0
+    if token.startswith("-") and token[1:2].isdigit():
+        raise ValueError("Stops can only be widened. " + SL_USAGE)
+    if not token.startswith("+"):
+        return None
+    try:
+        value = float(token[1:])
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("Widen by a positive number of futures points. " + SL_USAGE)
+    return "widen", value
 
 
 def match_positions(positions: Iterable[Position], text: str) -> list[Position]:

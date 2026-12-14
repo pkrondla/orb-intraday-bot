@@ -102,6 +102,9 @@ class Position:
     reward_rung_sent: float = 0.0
     breakeven_after_t1: bool = True   # leftover runner: futures stop moves to entry after T1
     strategy_hash: str = ""           # the rules this trade was opened under (config.fingerprint)
+    # False: the operator turned the stop off (/sl off). Futures hard stop, close-through
+    # and the option crash net do not fire, and the Groww order stays cancelled.
+    stop_enabled: bool = True
     stop_at_entry: bool = False
     ladder_stop: float = 0.0          # legacy futures lock from before 0.29. Ignored.
     option_ladder_stop: float = 0.0   # 0 = unset. Option premium locked by the rupee R ladder.

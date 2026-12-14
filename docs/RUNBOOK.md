@@ -19,7 +19,7 @@ Telegram commands (authorized chat only). `/help` lists them.
 |---|---|
 | Status | `/status` (heartbeat, order mode, today's trading state, risk), `/mode`, `/version`, `/risk`, `/funds`, `/log [n]` |
 | Today | `/today`, `/pnl [day\|week\|month]`, `/positions`, `/progress` (stops, targets and broker stop per position), `/signals`, `/orders` (with entry-versus-plan slippage), `/levels`, `/report`, `/export` (CSV of every signal and its trade; `/export week`, `/export month`, or `/export YYYY-MM-DD YYYY-MM-DD`) |
-| Control | `/stop`, `/start`, `/start service`, `/exit <symbol>`, `/flatten`, `/rearm`, `/reconcile`, `/clearhalt`, `/restart`, `/shutdown`, `/dryrun [on\|off]`, `/limits`, `/capital <amount>`, `/riskpct <percent>`, `/dailyloss <percent>`, `/maxlots <n>`, `/holidays`, `/holiday remove <YYYY-MM-DD>` |
+| Control | `/stop`, `/start`, `/start service`, `/exit <symbol>`, `/flatten`, `/rearm`, `/sl [symbol] +points\|on\|off`, `/reconcile`, `/clearhalt`, `/restart`, `/shutdown`, `/dryrun [on\|off]`, `/limits`, `/capital <amount>`, `/riskpct <percent>`, `/dailyloss <percent>`, `/maxlots <n>`, `/holidays`, `/holiday remove <YYYY-MM-DD>` |
 
 - `/stop`: no new entries for the rest of today (open positions are still managed). It ends by
   itself at midnight and survives a restart. `/start` allows entries again the same day.
@@ -28,7 +28,16 @@ Telegram commands (authorized chat only). `/help` lists them.
   It runs at once. If you already closed it at Groww, the next poll / `/reconcile` books the
   close at the live premium and does not sell. Do not `/rearm`.
   No command asks for a confirmation code, so only the authorized chat can send them.
-- `/rearm` puts the broker-side stop back on open positions that lost it. `/reconcile` checks the
+- `/sl` changes the stop on open positions. Leave out the symbol and it applies to every open
+  position. `/sl +20` moves the futures stop 20 points further from entry and widens the Groww
+  crash net by the same distance. `/sl off` stops the futures hard stop, the close-through exit
+  and the option crash-net check, and cancels the Groww order so it is not placed again (a dead
+  process will not sell). `/sl on` turns those back on and places the Groww order. T1, T2, the
+  rupee ladder and square-off still run. While the stop is on, cancelling the Groww order by
+  hand gets a new one on the next price poll. `/sl` needs a running session; `/sl` with no
+  arguments only shows the current stops.
+- `/rearm` puts the broker-side stop back on open positions that lost it. It does not turn a
+  stop back on after `/sl off` (use `/sl on`). `/reconcile` checks the
   bot's books against the broker (or the dry-run ledger) now. If the broker already shows 0,
   it books the close and does not place T1 or SL sells. `/exit`, `/rearm` and `/reconcile`
   work while a session is running; between sessions they say so.

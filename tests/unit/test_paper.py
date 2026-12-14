@@ -183,6 +183,68 @@ def test_option_wick_does_not_stop_before_futures_sl() -> None:
     assert events == [] and p.is_open
 
 
+def test_stop_off_skips_the_hard_stop_the_close_and_the_crash_net() -> None:
+    p = opened()
+    p.stop_enabled = False
+    assert evaluate_bar(p, bar(9, 36, 22790, 22795, 22760, 22790), None, CFG.paper) == []
+    assert evaluate_bar(p, bar(9, 39, 22795, 22798, 22772, 22775), None, CFG.paper) == []
+    assert evaluate_bar(p, Bar.tick(at(9, 40), 22790.0), 104.0, CFG.paper) == []
+    assert p.is_open
+    evaluate_bar(p, bar(9, 42, 22850, 22905, 22840, 22900), None, CFG.paper)
+    assert reasons(p) == [ExitReason.T1]
+
+
+def test_widen_moves_the_futures_stop_and_the_crash_net_further_out() -> None:
+    engine = PaperEngine(CFG)
+    trade, plan = make_trade()
+    p = engine.open(trade, plan, OPENED)
+    assert p is not None
+    sl_exit, level = p.sl_exit, p.close_exit_level
+    engine.widen_stops(20, at(10, 0))
+    assert p.hard_stop == pytest.approx(22745.0)
+    assert p.crash_net == pytest.approx(85.0)          # 105 - 20 x max(|delta|, 1)
+    assert p.sl_exit == sl_exit and p.close_exit_level == level
+    # 22760 would have been the old 35-point stop. The close stays above the level.
+    assert evaluate_bar(p, bar(10, 0, 22790, 22800, 22760, 22790), None, CFG.paper) == []
+    evaluate_bar(p, bar(10, 3, 22750, 22755, 22740, 22750), None, CFG.paper)
+    assert reasons(p) == [ExitReason.HARD_STOP]
+
+
+def test_widen_from_the_entry_lock_clears_it() -> None:
+    engine = PaperEngine(CFG)
+    trade, plan = make_trade()
+    p = engine.open(trade, plan, OPENED)
+    assert p is not None
+    p.stop_at_entry = True
+    engine.widen_stops(20, at(10, 0))
+    assert p.stop_at_entry is False
+    assert p.hard_stop == pytest.approx(22780.0)       # 20 points under the entry
+
+
+def test_widen_a_short_moves_the_stop_up() -> None:
+    engine = PaperEngine(CFG)
+    trade, plan = make_trade(Direction.SHORT)
+    p = engine.open(trade, plan, OPENED)
+    assert p is not None
+    engine.widen_stops(20, at(10, 0))
+    assert p.hard_stop == pytest.approx(22855.0)
+
+
+def test_stop_off_and_a_wider_level_survive_a_reload(tmp_path: Path) -> None:
+    store = TradeStore(tmp_path / "trades.sqlite")
+    engine = PaperEngine(CFG, store)
+    trade, plan = make_trade()
+    p = engine.open(trade, plan, OPENED)
+    assert p is not None
+    engine.set_stop_enabled(False, at(10, 0))
+    engine.widen_stops(15, at(10, 1))
+    restored = PaperEngine(CFG, store).open_positions
+    assert len(restored) == 1
+    assert restored[0].stop_enabled is False
+    assert restored[0].hard_stop == pytest.approx(22750.0)
+    store.close()
+
+
 def test_option_stop_uses_the_live_premium() -> None:
     p = opened()
     # Futures still above the stop; premium fell through the crash net (not 35 × delta).

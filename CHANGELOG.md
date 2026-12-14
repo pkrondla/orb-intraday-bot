@@ -6,6 +6,12 @@ change to a rule, a stop, a target or sizing is at least a MINOR release.
 
 ## [Unreleased]
 
+### Added
+- Telegram `/sl [symbol] +points|on|off` widens the stop on open positions, or turns it off
+  and back on. Leaving out the symbol changes every open position. Off cancels the Groww
+  crash-net order and does not replace it. On places it again. A Groww stop cancelled by hand
+  is still replaced on the next poll while the stop is on.
+
 ## [0.33.0] - 2026-12-10
 
 ### Added
